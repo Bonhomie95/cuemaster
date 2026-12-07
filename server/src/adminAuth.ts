@@ -96,6 +96,67 @@ export function installAdminAuth(app: Express, db: Db): RequestHandler {
       });
     },
   );
+  /**
+   * The first owner signs up from the console with a password of their own. ADMIN_SETUP_KEY is a
+   * phrase the owner pastes into the host's settings; without it, or once an owner exists,
+   * there is nothing to set up.
+   */
+  const setupKey = () => process.env.ADMIN_SETUP_KEY?.trim() || "";
+  const ownerExists = async () =>
+    !!(await admins.findOne({ role: "owner" }, { projection: { _id: 1 } }));
+  app.get("/admin/auth/setup", async (_req, res) =>
+    res.json({ needed: !(await ownerExists()) }),
+  );
+  app.post(
+    "/admin/auth/setup",
+    rateLimit({
+      message: { error: "Too many requests. Please try again shortly." },
+      windowMs: 15 * 60000,
+      limit: 5,
+    }),
+    async (req, res) => {
+      const input = z
+        .object({
+          setupKey: z.string().max(256),
+          username: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .regex(/^[a-z0-9@._-]{3,120}$/),
+          name: z.string().trim().min(2).max(80),
+          password: z.string().min(16).max(256),
+        })
+        .strict()
+        .parse(req.body);
+      const key = setupKey();
+      if (key.length < 20)
+        return res.status(403).json({
+          error:
+            "Setup is switched off. Add ADMIN_SETUP_KEY (at least 20 characters) to the server's environment first.",
+        });
+      // Equal-length digests, so the comparison takes the same time however much matches.
+      const typed = Buffer.from(hash(input.setupKey.trim()));
+      if (!timingSafeEqual(typed, Buffer.from(hash(key))))
+        return res.status(403).json({ error: "That setup key is not right." });
+      if (await ownerExists())
+        return res
+          .status(409)
+          .json({ error: "The owner account already exists. Sign in." });
+      // A fixed id: a second submission, however close, is a duplicate key, never a second owner.
+      await admins.insertOne({
+        _id: "owner",
+        username: input.username,
+        name: input.name,
+        email: null,
+        emailVerified: false,
+        role: "owner",
+        passwordHash: await passwordHash(input.password),
+        mustChangePassword: false,
+        createdAt: new Date(),
+      });
+      res.status(201).json({ created: true });
+    },
+  );
   app.post("/admin/auth/password", required, async (req: any, res) => {
     const input = z
       .object({

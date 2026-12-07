@@ -134,7 +134,9 @@ Store builds: `eas.json` has `beta` (TestFlight or a Play testing track, Google'
 
 `http://localhost:4000/admin/` is a separate console with its own accounts. The owner can
 create, edit, publish, close and delete tournaments; deletion is blocked while an event is open
-or once players have entered, and every deletion is kept in a permanent audit log. See
+or once players have entered, and every deletion is kept in a permanent audit log. Its Activity
+view shows player counts, the tables in play and the last 20 matches. The first owner signs up on
+the page itself with `ADMIN_SETUP_KEY` (see `server/.env.example`). See
 [administration](docs/release/ADMIN.md).
 
 ## Release boundary

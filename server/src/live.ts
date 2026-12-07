@@ -1136,5 +1136,30 @@ export function installLive(
       if (room.expires < Date.now()) rooms.delete(code);
   }, 20_000);
   heartbeat.unref();
-  return { online, matches };
+  /** What the admin page shows as happening right now. */
+  const stats = () => {
+    let searching = 0,
+      waiting = 0;
+    for (const q of queues.values()) searching += q.length;
+    for (const room of rooms.values()) if (room.expires > Date.now()) waiting++;
+    return {
+      connected: conns.size,
+      searching,
+      // Friends' tables whose host is still waiting for the code to be used.
+      waitingRooms: waiting,
+      // Finished tables stay in `matches` for two minutes in case of a rematch.
+      tables: [...matches.values()]
+        .filter((m) => !m.ended)
+        .map((m) => ({
+          venue: venues.find((v) => v.id === m.venueId)?.name ?? m.venueId,
+          private: m.private,
+          players: m.seats.map((x) => ({
+            id: x.profile.id,
+            name: x.profile.name,
+            house: !!x.house,
+          })),
+        })),
+    };
+  };
+  return { online, matches, stats };
 }

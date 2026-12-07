@@ -146,3 +146,21 @@ button.danger {
   border-color: #93313f;
   color: #ffdede;
 }
+
+#activity-cards > * {
+  min-width: 140px;
+  margin: 0;
+}
+.cards article b {
+  display: block;
+  font-size: 28px;
+  color: #ffcf60;
+}
+ul.rows {
+  list-style: none;
+  padding: 0;
+}
+ul.rows li {
+  padding: 10px 0;
+  border-bottom: 1px solid #355367;
+}

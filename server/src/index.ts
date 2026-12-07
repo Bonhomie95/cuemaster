@@ -233,6 +233,11 @@ async function required(req: any, res: any, next: any) {
   const u = await account(req);
   if (!u) return res.status(401).json({ error: "Please sign in again." });
   if (u.suspended) return res.status(403).json({ error: suspendedMessage(u) });
+  // "Active today / this week" on the admin page: one write per player per ten minutes at most.
+  if (!(u.lastSeenAt > Date.now() - 10 * 60_000))
+    await users
+      .updateOne({ _id: u._id }, { $set: { lastSeenAt: new Date() } })
+      .catch(() => {});
   req.player = u;
   next();
 }
@@ -1136,7 +1141,8 @@ installDaily(app, db, required, publicUser, replayLucky);
 installLeagues(app, db, required);
 installStore(app, db, required, publicUser);
 installAds(app, db, required);
-installPlatform(app, db, required);
+// The match server starts once the app is listening, before any request can ask for it.
+installPlatform(app, db, required, () => live.stats());
 app.get("/tournaments/:id", required, async (req: any, res) => {
   const event = await events.findOne({
     id: req.params.id,
@@ -1344,7 +1350,7 @@ const host = listenHost(process.env);
 const server = app.listen(port, host, () =>
   console.log(`CueMaster API http://${host}:${port} · MongoDB connected`),
 );
-installLive(server, db, {
+const live = installLive(server, db, {
   authenticate: playerForToken,
   publicUser,
   // An online result counts for missions, the pass and invites like a refereed CPU match, and
