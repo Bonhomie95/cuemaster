@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import type { Today } from "./api";
 
 /**
  * Local reminders: the crate that finished, the free coins that refilled, the streak about to
@@ -84,5 +85,32 @@ export function comeBack() {
     "Your table is waiting",
     "Free coins and a spin are ready. One rack?",
     false,
+  );
+}
+/** The next refill of free coins. Collecting the gift is the moment to ask for permission. */
+export function giftReminder(t: Today, ask: boolean) {
+  if (t.gift.readyAt)
+    void remind(
+      "gift",
+      new Date(t.gift.readyAt),
+      "Free coins are ready",
+      `Collect ${t.gift.coins} coins.`,
+      ask,
+    );
+}
+/**
+ * Tomorrow's streak reward, about a day after this claim and never before the board resets, so
+ * it always lands inside the one day that keeps the streak alive.
+ */
+export function streakReminder(next: number, resetsAt: string) {
+  const at = Math.max(
+    Date.now() + 22 * 3_600_000,
+    Date.parse(resetsAt) + 3_600_000,
+  );
+  void remind(
+    "streak",
+    new Date(at),
+    `Day ${next} reward is ready`,
+    "Collect it today to keep your streak.",
   );
 }

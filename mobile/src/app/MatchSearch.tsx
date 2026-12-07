@@ -20,7 +20,6 @@ import { API, Player, Venue, coinsShort } from "./api";
 import { venueArt } from "./art";
 import { Avatar } from "./avatar";
 import { Press, Pulse, Enter } from "./motion";
-import { useAwake } from "./feedback";
 import { sfx } from "./sound";
 import { online } from "../game/online";
 
@@ -45,7 +44,6 @@ export default function MatchSearch({
   code?: string;
   onCancel: () => void;
 }) {
-  useAwake("search");
   useSyncExternalStore(online.subscribe, online.snapshot);
   const [seconds, setSeconds] = useState(0);
   const [code, setCode] = useState(invited);
@@ -122,9 +120,7 @@ export default function MatchSearch({
       )}
       {kind === "join" ? (
         <Enter style={s.joinBox}>
-          <Text style={s.copy}>
-            Type the five-letter code your friend shared.
-          </Text>
+          <Text style={s.copy}>Enter your friend's code.</Text>
           <TextInput
             accessibilityLabel="Room code"
             value={code}
@@ -231,7 +227,7 @@ export default function MatchSearch({
       <Text accessibilityLiveRegion="polite" style={s.status}>
         {online.error ||
           (online.status === "connecting"
-            ? "Connecting to the match server…"
+            ? "Connecting…"
             : online.status === "room"
               ? "Waiting for your friend to join"
               : online.status === "queued"

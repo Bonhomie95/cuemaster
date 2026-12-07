@@ -173,8 +173,7 @@ export default function Rewards({
     <ScrollView contentContainerStyle={s.page}>
       <View style={s.header}>
         <View>
-          <Text style={s.eyebrow}>CUEMASTER CLUB</Text>
-          <Text style={s.title}>Rewards</Text>
+          <Text style={s.title}>Crates</Text>
         </View>
         <View style={s.headerRight}>
           <View style={s.rubyPill}>
@@ -314,11 +313,7 @@ export default function Rewards({
                             <Button
                               primary={!unlocking}
                               icon="unlock"
-                              label={
-                                unlocking
-                                  ? "Another is unlocking"
-                                  : "Start unlock"
-                              }
+                              label="Start unlock"
                               disabled={busy || unlocking}
                               onPress={() =>
                                 void work(async () => {
@@ -347,9 +342,6 @@ export default function Rewards({
                             <Feather name="plus" size={20} color="#7f96a8" />
                           </View>
                           <Text style={s.crateName}>Empty slot</Text>
-                          <Text style={s.crateMeta}>
-                            Win a match to fill it
-                          </Text>
                         </>
                       )}
                     </View>
@@ -424,9 +416,7 @@ export default function Rewards({
                   />
                 </View>
               </Enter>
-            ) : (
-              <Text style={s.copy}>Opening…</Text>
-            )}
+            ) : null}
           </View>
         </View>
       </Modal>

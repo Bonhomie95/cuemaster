@@ -28,6 +28,7 @@ import { H, W, LUCKY } from "../physics/engine";
 import { luckyColors } from "../render/textures";
 import { showRewardedVideo, untilGranted, useVideo } from "./ads";
 import { celebrate, tap, warn } from "./feedback";
+import { giftReminder, streakReminder } from "./notify";
 import { Press, Enter, CountUp, Pulse, PageFade } from "./motion";
 import IconButton from "./IconButton";
 
@@ -178,13 +179,13 @@ function grantedText(g: Granted) {
   const paid = [
     g.coins ? `+${plural(g.coins, "coin", "coins")}` : "",
     g.rubies ? `+${plural(g.rubies, "ruby", "rubies")}` : "",
-    g.crate ? `${g.crate.name} added to your slots` : "",
+    g.crate ? `+${g.crate.name}` : "",
     g.passXp ? `+${g.passXp} pass XP` : "",
   ]
     .filter(Boolean)
     .join(" · ");
   return g.fallback
-    ? `${paid}. Your crate slots were full, so the ${g.fallback.name} paid ${plural(g.fallback.coins, "coin", "coins")}.`
+    ? `${paid}. Slots full: the ${g.fallback.name} paid ${plural(g.fallback.coins, "coin", "coins")}.`
     : paid;
 }
 
@@ -315,8 +316,8 @@ function FullSlots({
   if (!crates.size) return null;
   return (
     <Text style={s.small}>
-      <Feather name="info" size={11} color="#90aabd" /> Your crate slots are
-      full, so crates pay coins instead:{" "}
+      <Feather name="info" size={11} color="#90aabd" /> Slots full, crates pay
+      coins:{" "}
       {[...crates.values()]
         .map(
           (c) =>
@@ -387,6 +388,10 @@ export function StreakCalendar(props: DailyProps) {
       apply(r);
       celebrate();
       setNote(`Day ${r.day}: ${grantedText(r.granted)}`);
+      streakReminder(
+        (r.day % r.today.streak.rewards.length) + 1,
+        r.today.resetsAt,
+      );
     });
   return (
     <View style={s.card}>
@@ -491,6 +496,7 @@ export function FreeGift(props: DailyProps) {
           apply(r);
           celebrate();
           setPaid(r.granted.coins);
+          giftReminder(r.today, true);
         })
       }
       style={[s.gift, ready && s.giftReady]}
@@ -886,14 +892,13 @@ export function SpinWheel(props: DailyProps) {
       </Enter>
       <Enter index={1} style={[s.card, s.grow, { justifyContent: "center" }]}>
         <Text style={s.eyebrow}>DAILY SPIN</Text>
-        <Text style={s.heading}>
-          {spinning
-            ? "Round it goes…"
-            : free
-              ? "Your free spin is ready"
-              : tokens
-                ? `${tokens} earned spin${tokens === 1 ? "" : "s"} ready`
-                : "No spins left today"}
+        {/* Kept in place but unseen while the wheel turns: the disabled button says enough. */}
+        <Text style={[s.heading, spinning && { opacity: 0 }]}>
+          {free
+            ? "Your free spin is ready"
+            : tokens
+              ? `${tokens} earned spin${tokens === 1 ? "" : "s"} ready`
+              : "No spins left today"}
         </Text>
         {!spins && (
           <Text style={s.copy}>
@@ -905,9 +910,7 @@ export function SpinWheel(props: DailyProps) {
             <Button
               primary
               icon="refresh-cw"
-              label={
-                spinning ? "Spinning…" : spins > 1 ? `Spin · ${spins}` : "Spin"
-              }
+              label={spins > 1 ? `Spin · ${spins}` : "Spin"}
               disabled={!canSpin}
               onPress={spin}
             />
@@ -948,7 +951,9 @@ export function SpinWheel(props: DailyProps) {
                 {won.prize.jackpot ? "Jackpot! " : "You won "}
                 {won.prize.label.replace(/ jackpot$/i, "")}
               </Text>
-              <Text style={s.small}>{grantedText(won.granted)}</Text>
+              {!!won.granted.fallback && (
+                <Text style={s.small}>{grantedText(won.granted)}</Text>
+              )}
             </View>
           </Enter>
         )}
@@ -1191,18 +1196,18 @@ export function LuckyCard({
                   ? `${result.prize.label}!`
                   : result.landing.pocketed
                     ? "In the pocket"
-                    : "Just outside the rings"}
+                    : "Outside the rings"}
           </Text>
           <Text style={[s.copy, { textAlign: "center" }]}>
             {error
               ? error
               : !result
-                ? "The server is replaying your shot."
+                ? ""
                 : result.prize
-                  ? `${grantedText(result.granted)}. The cue ball stopped ${cm ? `${cm} cm from the centre` : "dead centre"}.`
+                  ? `${grantedText(result.granted)}. ${cm ? `${cm} cm from the centre` : "Dead centre"}.`
                   : result.landing.pocketed
-                    ? "A scratch wins nothing. Keep the cue ball on the cloth."
-                    : `No prize this time: it stopped ${cm} cm from the centre. Pace is everything.`}
+                    ? "No prize."
+                    : `${cm} cm from the centre.`}
           </Text>
           {(!!result || !!error) && (
             <View style={[s.actions, { justifyContent: "center" }]}>
@@ -1392,7 +1397,7 @@ export function Missions(props: DailyProps) {
           <Button
             primary={bonus.ready}
             icon="gift"
-            label={bonus.ready ? "Claim bonus" : "Finish all three"}
+            label="Claim bonus"
             disabled={!bonus.ready || busy}
             onPress={() => claim("/me/missions/bonus", "Daily bonus")}
           />
@@ -1531,7 +1536,7 @@ export function PassTrack({
                   : `${into} / ${p.xpPerTier} XP to tier ${p.tier + 1}`
               } · Season ends in ${left(Date.parse(p.endsAt) - now)}${
                 today.slots.held >= today.slots.max
-                  ? " · Your crate slots are full, so crate tiers pay coins instead"
+                  ? " · Slots full: crate tiers pay coins"
                   : ""
               }`}
           </Text>

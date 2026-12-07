@@ -39,7 +39,7 @@ const SECTIONS: {
     accent: "#ff5f6d",
     lines: [
       "Coins pay the table entry. Win and you take the pot: both entries.",
-      "Every win seals a crate. One unlocks at a time; a video takes an hour off, rubies open it now.",
+      "Wins seal crates. One unlocks at a time; a video takes an hour off, rubies open it now.",
       "Rubies come from crates, the wheel, the pass, invites and the shop.",
     ],
   },
@@ -48,7 +48,7 @@ const SECTIONS: {
     icon: "calendar",
     accent: "#4aa8ff",
     lines: [
-      "Free coins every four hours and a free spin of the prize wheel.",
+      "Free coins every four hours, a free spin every day.",
       "A login streak that builds to a Silver crate on day seven.",
       "Three missions a day, and the season pass with a reward on every tier.",
       "The Daily Shot: one layout for everyone, fewest shots wins.",
@@ -59,7 +59,6 @@ const SECTIONS: {
     icon: "shield",
     accent: "#b98cff",
     lines: [
-      "Every online shot is replayed on our server, so nobody can fake a pot.",
       "In Vs Computer the game itself is your opponent, marked HOUSE.",
       "Crates are earned, never sold. The odds are published under Settings.",
     ],

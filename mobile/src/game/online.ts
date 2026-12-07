@@ -144,7 +144,7 @@ class Online {
       };
       ws.onerror = () => {
         clearTimeout(timer);
-        reject(new Error("Unable to reach the match server."));
+        reject(new Error("Can't reach the match server."));
       };
       ws.onclose = () => {
         clearTimeout(timer);

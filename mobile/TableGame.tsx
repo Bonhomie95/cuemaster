@@ -38,7 +38,7 @@ import CompatibilityTable from "./src/render/CompatibilityTable";
 import { session, skins, encodeReplay } from "./src/game/session";
 import { coinsShort, flag, type Player } from "./src/app/api";
 import { Press, Enter, Tap } from "./src/app/motion";
-import { useAwake, warn, yourTurn } from "./src/app/feedback";
+import { warn, yourTurn } from "./src/app/feedback";
 import { online } from "./src/game/online";
 import { setSound } from "./src/app/sound";
 import {
@@ -87,6 +87,12 @@ function Button({
     </Press>
   );
 }
+/**
+ * The Lucky Shot's rings all sit between about 5% and 11% power, a few points of thumb travel on
+ * the normal bar, so there a full pull is 20%: five times finer, and the number shown is the
+ * power shot.
+ */
+const fullPull = () => (session.drill === "lucky" ? 0.2 : 1);
 function Power({ compact = false }: { compact?: boolean }) {
   const travel = compact ? 100 : 145;
   const [power, setPower] = useState(0);
@@ -127,10 +133,9 @@ function Power({ compact = false }: { compact?: boolean }) {
             touches.find((x) => x.identifier === finger.current) ||
             (touches.length <= 1 ? e.nativeEvent : null);
           if (!t) return;
-          const p = Math.max(
-            0,
-            Math.min(1, (t.pageY - start.current) / travel),
-          );
+          const p =
+            Math.max(0, Math.min(1, (t.pageY - start.current) / travel)) *
+            fullPull();
           session.power = p;
           setPower(p);
         },
@@ -152,7 +157,8 @@ function Power({ compact = false }: { compact?: boolean }) {
       }),
     [travel],
   );
-  const pulling = power > 0.02;
+  const pull = power / fullPull();
+  const pulling = pull > 0.02;
   const disabled =
     session.running || session.cpuTurn || session.progress.finished;
   return (
@@ -170,7 +176,7 @@ function Power({ compact = false }: { compact?: boolean }) {
       >
         {/* The bright fill is the power; the cue inside slides back as it is pulled, the
             way the big pool games draw it, so the control explains itself. */}
-        <View style={[s.powerFillClip, { height: `${power * 100}%` }]}>
+        <View style={[s.powerFillClip, { height: `${pull * 100}%` }]}>
           <LinearGradient
             colors={["#24dbb3", "#ffd05b", "#ff694c"]}
             locations={[0, 0.55, 1]}
@@ -185,7 +191,7 @@ function Power({ compact = false }: { compact?: boolean }) {
         ))}
         <View
           pointerEvents="none"
-          style={[s.powerCue, { height: travel + 30, top: 6 + power * travel }]}
+          style={[s.powerCue, { height: travel + 30, top: 6 + pull * travel }]}
         >
           <View style={s.powerTip} />
           <View style={s.powerFerrule} />
@@ -421,7 +427,6 @@ type TableProps = {
   onPlayAgain?: () => void;
 };
 export default function TableGame(props: TableProps) {
-  useAwake("table");
   return <Game {...props} />;
 }
 function Avatar({
@@ -885,11 +890,6 @@ function GroupAnnouncement() {
         }}
       >
         YOU ARE {shown.toUpperCase()}
-      </Text>
-      <Text style={{ color: "#eee9dd", fontSize: 12, marginTop: 5 }}>
-        {shown === "solids"
-          ? "Balls 1–7 · Opponent has stripes (9–15)"
-          : "Balls 9–15 · Opponent has solids (1–7)"}
       </Text>
     </Animated.View>
   );
@@ -1414,7 +1414,6 @@ function Game({
             <View style={s.finishOverlay} pointerEvents="none">
               <Enter style={s.finishCard}>
                 <Text style={s.finishTitle}>Rack over</Text>
-                <Text style={s.description}>Settling the result…</Text>
               </Enter>
             </View>
           )}
@@ -1596,8 +1595,7 @@ function Game({
             </View>
             {panel === "skins" && (
               <>
-                <Text style={s.panelTitle}>A different atmosphere.</Text>
-                <Text style={s.description}>Every city has its own table.</Text>
+                <Text style={s.panelTitle}>Tables</Text>
                 <FlatList
                   horizontal
                   data={skins}
@@ -1664,7 +1662,7 @@ function Game({
             )}
             {panel === "drills" && (
               <>
-                <Text style={s.panelTitle}>Make every shot count.</Text>
+                <Text style={s.panelTitle}>Drills</Text>
                 <View style={s.drills}>
                   {[
                     {
@@ -1675,7 +1673,7 @@ function Game({
                     {
                       id: "pocket",
                       name: "Pocket control",
-                      detail: "A straight pot. Watch the ball racks update.",
+                      detail: "A straight pot.",
                     },
                     {
                       id: "finish",
@@ -1720,10 +1718,6 @@ function Game({
                   <>
                     <Text style={[s.eyebrow, { marginTop: 18 }]}>
                       SHARE A RUN
-                    </Text>
-                    <Text style={s.description}>
-                      A replay code re-runs the exact shots on anyone's table.
-                      Shared runs never count as your own.
                     </Text>
                     <TextInput
                       accessibilityLabel="Replay code"
@@ -1865,8 +1859,7 @@ function Game({
                   />
                 </View>
                 <Text style={s.description}>
-                  A house player run by the game. Their skill follows your
-                  recent results.
+                  A house player. Skill follows your recent results.
                 </Text>
               </>
             )}

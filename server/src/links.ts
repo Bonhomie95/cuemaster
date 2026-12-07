@@ -51,13 +51,13 @@ export function installLinks(app: Express) {
         .join("")}</div>
 <a class="button open" href="${escape(open)}">Open CueMaster</a>
 ${stores(code)}
-<p class="small">New to CueMaster? Install it, tap Play pool → Friend → Join with code, and enter ${code}. Codes expire after 15 minutes.</p>`),
+<p class="small">New to CueMaster? Install it, tap Play a Friend → Join with code, and enter ${code}. Codes expire after 15 minutes.</p>`),
     );
   });
   app.get("/play", (_req, res) =>
     res.type("html").send(
-      page(`<h1>Real physics. Real rivals.</h1>
-<p>Pool in Lagos, London, Paris, Tokyo, Dubai and New York.</p>${stores()}`),
+      page(`<h1>Start in Lagos. Finish in Monaco.</h1>
+<p>14 cities. A billion-coin final table.</p>${stores()}`),
     ),
   );
 }

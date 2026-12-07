@@ -8,6 +8,7 @@ import { flag } from "./api";
 import { Press, Enter, CountUp, Pulse, Tap } from "./motion";
 import { celebrate, defeat } from "./feedback";
 import { sfx } from "./sound";
+import { afterWin } from "./rating";
 
 /**
  * The moments around a match: the VS card before the break, the result after the last ball,
@@ -246,8 +247,10 @@ export function ResultCard({
   useEffect(() => {
     const land = () => {
       setShown(true);
-      if (result.won) celebrate("win");
-      else if (!result.draw) defeat();
+      if (result.won) {
+        celebrate("win");
+        void afterWin();
+      } else if (!result.draw) defeat();
     };
     if (!suspense) return land();
     sfx("drumroll", 0.85);
@@ -666,10 +669,10 @@ const s = StyleSheet.create({
 });
 
 const STEPS: { text: string; at: "centre" | "left" | "right" }[] = [
-  { text: "Drag anywhere on the cloth to aim the cue.", at: "centre" },
-  { text: "Pull the power bar down, then let go to shoot.", at: "left" },
+  { text: "Drag on the cloth to aim.", at: "centre" },
+  { text: "Pull the power bar down, let go to shoot.", at: "left" },
   {
-    text: "Tap SPIN for draw, follow or side. AIM opens fine aim.",
+    text: "Tap SPIN for draw, follow or side. Drag AIM to fine-tune.",
     at: "right",
   },
 ];

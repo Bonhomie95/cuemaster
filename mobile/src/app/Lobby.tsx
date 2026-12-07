@@ -125,9 +125,9 @@ export default function Lobby(p: LobbyProps) {
     });
   const headings = {
     home: "Choose your next shot",
-    tables: "Your table collection",
-    practice: "The practice lab",
-    events: "The competition room",
+    tables: "Tables",
+    practice: "Practice",
+    events: "Tournaments",
   };
   const frame = { width: cardWidth };
   if (p.page === "home") return <HomeLobby {...p} />;
@@ -245,8 +245,7 @@ export default function Lobby(p: LobbyProps) {
                   Daily Shot
                 </Text>
                 <Text style={s.copy} numberOfLines={short ? 1 : 2}>
-                  One layout, the same for everyone. Fewest shots wins. The
-                  leader's run plays beside you as a ghost.
+                  Same layout for everyone. Fewest shots wins.
                 </Text>
                 <Text style={s.reward}>
                   {dailyDone ? "Improve your score anytime" : "+50 XP"}
@@ -306,9 +305,6 @@ export default function Lobby(p: LobbyProps) {
                 numberOfLines={1}
               >
                 {stamped.length} of {p.catalog.venues.length} stamped
-              </Text>
-              <Text style={s.copy}>
-                Clear both trick shots in a city to stamp it.
               </Text>
               <View style={s.stamps}>
                 {p.catalog.venues.map((v) => (
@@ -446,7 +442,6 @@ export default function Lobby(p: LobbyProps) {
           ))}
       </ScrollView>
       <View style={s.footer}>
-        <Text style={s.hint}>SWIPE TO EXPLORE</Text>
         <View style={s.line}>
           <View
             style={[

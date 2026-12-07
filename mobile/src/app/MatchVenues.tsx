@@ -62,7 +62,7 @@ export default function MatchVenues({
                     ? "Open a private table and share the code"
                     : online.online > 1
                       ? `${online.online.toLocaleString()} players online`
-                      : "Real players · winner takes the pot"}{" "}
+                      : "Winner takes the pot"}{" "}
               · {player.coins.toLocaleString()} coins
             </Text>
           )}

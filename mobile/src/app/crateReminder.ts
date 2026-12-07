@@ -13,7 +13,7 @@ export function crateReminder(
     ? {
         at: new Date(c.readyAt!),
         title: `${c.name} unlocked`,
-        body: "Your crate is ready. Open it and collect your coins.",
+        body: "Tap to open it.",
       }
     : null;
 }

@@ -14,7 +14,7 @@ import { Press, Enter, Pulse } from "./motion";
 import { api, Today } from "./api";
 import { readyToCollect } from "./DailyRewards";
 import { online } from "../game/online";
-import { remind } from "./notify";
+import { giftReminder } from "./notify";
 import { venueArt, icons, welcome } from "./art";
 import type { VenueMode } from "./MatchVenues";
 type Icon = React.ComponentProps<typeof Feather>["name"];
@@ -39,14 +39,7 @@ export default function HomeLobby(p: LobbyProps) {
         if (!alive) return;
         setToday(t);
         // The next refill of free coins becomes a reminder, without asking for permission here.
-        if (t.gift.readyAt)
-          void remind(
-            "gift",
-            new Date(t.gift.readyAt),
-            "Free coins are ready",
-            `${t.gift.coins} coins are waiting in the club.`,
-            false,
-          );
+        giftReminder(t, false);
       })
       .catch(() => {});
     return () => {
@@ -105,7 +98,7 @@ export default function HomeLobby(p: LobbyProps) {
     {
       title: "Vs Computer",
       emblem: "cpu",
-      caption: "House rivals that match your form",
+      caption: "House rivals",
       cta: "PLAY",
       art: venueArt.midnight,
       accent: "#b98cff",

@@ -64,16 +64,15 @@ function ends(ms: number) {
 function lastText(l: NonNullable<LeagueView["last"]>) {
   const place = `${ordinal(l.rank)} of ${l.size} in ${l.name}`;
   const prize = l.granted?.crate
-    ? ` ${l.granted.crate.name} added to your slots.`
+    ? ` +${l.granted.crate.name}.`
     : l.granted?.fallback
-      ? ` Your crate slots were full, so the ${l.granted.fallback.name} paid ${l.granted.fallback.coins.toLocaleString()} coins.`
+      ? ` Slots full: the ${l.granted.fallback.name} paid ${l.granted.fallback.coins.toLocaleString()} coins.`
       : "";
   if (l.result === "promoted")
     return l.tier > l.from
       ? `${place}: promoted to ${l.next}!${prize}`
       : `${place}, the top of the top league.${prize}`;
-  if (l.result === "relegated")
-    return `${place}: down to ${l.next}. Win pots to climb back.`;
+  if (l.result === "relegated") return `${place}: down to ${l.next}.`;
   return `${place}: you stay in ${l.next}.`;
 }
 
@@ -247,11 +246,6 @@ export default function Leagues({ onPlay }: { onPlay: () => void }) {
         <Enter index={1} style={[s.card, s.empty]}>
           <Feather name="users" size={30} color={color} />
           <Text style={s.heading}>Not on this week's table yet</Text>
-          <Text style={[s.copy, { textAlign: "center", maxWidth: 380 }]}>
-            One online match, won or lost, puts you in a league of up to{" "}
-            {data.size} players with trophies like yours. Every pot you win
-            counts.
-          </Text>
           <Pulse>
             <Press
               accessibilityRole="button"

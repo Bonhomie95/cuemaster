@@ -919,8 +919,7 @@ export class Session {
     const c = this.contact,
       shot = this.lastShot;
     if (!shot) return null;
-    if (!c)
-      return "The cue ball found nothing. Check the aim line before you pull back.";
+    if (!c) return "Missed everything. Check the aim line.";
     if (c.id === 8 && !this.progress.groups[this.progress.turn])
       return "You struck the 8 first. Pick an object ball.";
     if (Math.hypot(c.vx, c.vz) < 0.05)
@@ -940,9 +939,9 @@ export class Session {
     }
     const deg = (err * 180) / Math.PI;
     if (deg < 0.8)
-      return `The ${c.id} ball was on line for the ${best[2]} but ran out of pace. Add power.`;
+      return `The ${c.id} ball stopped short of the ${best[2]}. Add power.`;
     if (deg > 25)
-      return `The ${c.id} ball left ${deg.toFixed(0)}° wide of every pocket. Choose a different pocket.`;
+      return `The ${c.id} ball missed every pocket by ${deg.toFixed(0)}°.`;
     const cutActual = Math.abs(wrap(actual - shot.angle)),
       cutNeeded = Math.abs(wrap(ideal - shot.angle));
     return `The ${c.id} ball ran ${deg.toFixed(1)}° off the ${best[2]}. ${

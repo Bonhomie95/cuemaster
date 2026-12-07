@@ -50,7 +50,8 @@ export default function InviteCard({
         <View style={{ flex: 1 }}>
           <Text style={s.title}>Invite friends</Text>
           <Text style={s.copy}>
-            You both get {reward} when they win {invite.matchesNeeded} matches.
+            You both get {reward} when they beat the computer{" "}
+            {invite.matchesNeeded} times.
             {invite.friends ? ` ${invite.friends} joined so far.` : ""}
           </Text>
         </View>

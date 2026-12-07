@@ -143,7 +143,6 @@ export default function AccountCenter({
     >
       <View style={s.header}>
         <View>
-          <Text style={s.eyebrow}>CUEMASTER CLUB</Text>
           <Text style={s.title}>
             {area === "wallet"
               ? "USDC rewards"
@@ -152,7 +151,7 @@ export default function AccountCenter({
                 : "Leaderboard"}
           </Text>
         </View>
-        <Button icon="arrow-left" label="Back to profile" onPress={onClose} />
+        <Button icon="arrow-left" label="Back" onPress={onClose} />
       </View>
       {!!error && (
         <View style={s.alert}>
@@ -288,9 +287,6 @@ export default function AccountCenter({
         </Card>
       ) : area === "blocked" ? (
         <Card>
-          <Text style={s.copy}>
-            Blocked players are hidden from your leaderboards.
-          </Text>
           {data.players?.length ? (
             data.players.map((p: any) => (
               <View key={p.id} style={s.row}>
@@ -355,10 +351,7 @@ export default function AccountCenter({
           {!!selected && (
             <Card>
               <Text style={s.heading}>{selected.name}</Text>
-              <Text style={s.copy}>
-                Report an inappropriate name or unfair play. A moderator will
-                review your report.
-              </Text>
+              <Text style={s.copy}>Report a name or unfair play.</Text>
               <TextInput
                 accessibilityLabel="Report details"
                 value={details}
@@ -441,7 +434,7 @@ export default function AccountCenter({
                   {p.id !== player.id && (
                     <Button
                       icon="more-horizontal"
-                      label={`Options for ${p.name}`}
+                      label="Options"
                       onPress={() => {
                         setSelected(p);
                         setDetails("");

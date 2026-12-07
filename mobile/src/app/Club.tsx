@@ -17,7 +17,7 @@ import { PlayerBadge, CurrencyPill } from "./TopBar";
 import { restorePending } from "./billing";
 import { comeBack } from "./notify";
 import { Press, Enter, CountUp, PageFade, Pulse, Tap } from "./motion";
-import { celebrate } from "./feedback";
+import { celebrate, useAwake } from "./feedback";
 import MatchSearch, { SearchKind } from "./MatchSearch";
 import { online } from "../game/online";
 import { CpuOpponent } from "../game/cpu";
@@ -93,8 +93,6 @@ const ENTRY_MS = 1500;
 const TIPS = [
   "Win in one city to open the next.",
   "Monaco's table costs a billion coins. Every run starts in Lagos.",
-  "The referee replays every shot, so every win is real.",
-  "Clear both trick shots in a city to stamp your passport.",
   "Your flag sits beside your name at every table.",
 ];
 const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
@@ -249,6 +247,8 @@ function Tag({
   );
 }
 export default function Club() {
+  // The screen stays on for as long as the app is open: home, queue, table and videos alike.
+  useAwake("app");
   return (
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: "#080c15" }}>
@@ -282,6 +282,20 @@ function ClubBody() {
       googleWebClientId: "",
       cashPayouts: false,
     });
+  // The free server can take up to a minute to wake. Past a few seconds the boot screen offers
+  // the table, and the club is there when the player comes back.
+  const [slowBoot, setSlowBoot] = useState(false);
+  useEffect(() => {
+    setSlowBoot(false);
+    if (!boot) return;
+    const t = setTimeout(() => setSlowBoot(true), 6000);
+    return () => clearTimeout(t);
+  }, [boot]);
+  const practiceOffline = () => {
+    session.skin = 0;
+    session.reset("break");
+    setOffline(true);
+  };
   // Offer only a sign-in that can work: the server must have the provider set up, and on iPhone
   // Google also needs its client id in this build and Sign in with Apple beside it (App Store
   // guideline 4.8). A button that only says "awaiting setup" is a review rejection.
@@ -403,8 +417,7 @@ function ClubBody() {
       const opened = catalog?.venues.find(
         (v) => lastLocks.current![v.id] && !player.locks?.[v.id],
       );
-      if (opened)
-        setToast(`${opened.name} is open. A new table, bigger stakes.`);
+      if (opened) setToast(`${opened.name} is open.`);
     }
     lastLevel.current = player.level;
     lastLocks.current = player.locks || null;
@@ -444,8 +457,8 @@ function ClubBody() {
         if (session.usedPlacement || session.imported) {
           setToast(
             session.imported
-              ? "A shared replay never counts as your own. Restart the challenge to play it yourself."
-              : "Ball placement is for free practice. Restart this challenge to earn its reward.",
+              ? "Replays don't count. Restart to play it yourself."
+              : "Ball placement voids the reward. Restart to earn it.",
           );
           submitted.current = true;
           return;
@@ -775,13 +788,15 @@ function ClubBody() {
         note: !launch.opponent
           ? "Pass & play is for fun: no pot, no crate."
           : unverified
-            ? "The referee could not confirm this rack, so it pays nothing."
+            ? "This rack pays nothing."
             : winner === 0 && !r.crate
-              ? "Crate slots are full. Open one to make room for the next."
+              ? // No crate on a win: the four slots are full, or today's crates are spent.
+                (r.player.crates || 0) >= 4
+                ? "Crate slots full. Open one to make room."
+                : "No more crates today."
               : winner === 0
                 ? ""
-                : eightBallNote(session.progress, rival) ||
-                  "Shake it off. The next rack is yours.",
+                : eightBallNote(session.progress, rival) || "",
       });
     });
   // A rack that ends is reported at once, so the result card shows the real pot and crate.
@@ -863,16 +878,13 @@ function ClubBody() {
       const ghost = daily.leaderReplay as LeaderReplay | null;
       if (ghost) {
         session.setGhost(ghost.shots);
-        setToast(`${ghost.name} leads today. Their run plays as a ghost.`);
+        setToast(`${ghost.name} leads today.`);
       }
     });
   const startLucky = () => {
     luckySent.current = false;
     setLucky(null);
     openGame({ kind: "lucky", drill: "lucky", label: "LUCKY SHOT" });
-    setToast(
-      "Stop the cue ball inside the rings: the nearer the centre, the bigger the prize.",
-    );
   };
   const leaveGame = () => {
     session.cpu = null;
@@ -919,10 +931,6 @@ function ClubBody() {
         >
           <Text style={u.modalTitle}>Your result is waiting.</Text>
           <Text style={u.body}>{verificationError}</Text>
-          <Text style={u.body}>
-            Retry this shot submission without playing it again. A reward can
-            only be collected once.
-          </Text>
           <Action
             label="Retry verification"
             onPress={() => retryVerification.current?.()}
@@ -948,13 +956,13 @@ function ClubBody() {
             <Text style={u.levelNumber}>{levelUp}</Text>
           </Pulse>
           <Text style={u.modalTitle}>Level {levelUp}</Text>
-          <Text style={u.body}>
-            {levelVenue
-              ? levelLock
+          {!!levelVenue && (
+            <Text style={u.body}>
+              {levelLock
                 ? `${levelVenue.name} is in reach: ${levelLock}.`
-                : `${levelVenue.name} is open. A new room, a new table.`
-              : "Your rating is climbing. Keep the run going."}
-          </Text>
+                : `${levelVenue.name} is open.`}
+            </Text>
+          )}
           <Action label="Keep playing" onPress={() => setLevelUp(null)} />
         </Enter>
       </View>
@@ -972,8 +980,7 @@ function ClubBody() {
           style={[u.eventModal, u.dialog]}
           contentContainerStyle={{ padding: 24, gap: 12 }}
         >
-          <Tag gold>CHALLENGE VERIFIED</Tag>
-          <Text style={u.modalTitle}>A shot worth keeping.</Text>
+          <Text style={u.modalTitle}>Challenge cleared</Text>
           <Text style={u.body}>
             {reward?.xp || reward?.coins
               ? [
@@ -982,11 +989,7 @@ function ClubBody() {
                 ]
                   .filter(Boolean)
                   .join("   ·   ")
-              : "Challenge complete. Your first-clear reward was already collected."}
-          </Text>
-          <Text style={u.body}>
-            Your progress is saved. Level {player?.level} ·{" "}
-            {money(player?.coins || 0)} coins
+              : "Reward already collected."}
           </Text>
           <Action
             label="Back to the club"
@@ -1120,27 +1123,25 @@ function ClubBody() {
           {boot ? (
             <>
               <ActivityIndicator color="#dfbd7a" style={{ marginTop: 35 }} />
-              <Text style={u.body}>Opening the club…</Text>
               <Text style={[u.fine, { textAlign: "center", maxWidth: 420 }]}>
                 {tip}
               </Text>
+              {slowBoot && (
+                <Action
+                  secondary
+                  label="Practice now"
+                  onPress={practiceOffline}
+                />
+              )}
             </>
           ) : (
             <>
               <Text style={u.body}>{error}</Text>
               <Action label="Try again" onPress={() => void bootstrap()} />
-              <Text style={u.body}>
-                Profiles and rewards need a connection. You can still practice
-                offline.
-              </Text>
               <Action
                 secondary
                 label="Practice offline"
-                onPress={() => {
-                  session.skin = 0;
-                  session.reset("break");
-                  setOffline(true);
-                }}
+                onPress={practiceOffline}
               />
             </>
           )}
@@ -1241,11 +1242,7 @@ function ClubBody() {
                   <Feather name="arrow-right" size={20} color="#10233a" />
                 </LinearGradient>
               </Tap>
-              <Text style={u.fine}>
-                {anySignIn
-                  ? "Progress saves on this device. Link an account any time to keep it everywhere."
-                  : "Progress saves on this device."}
-              </Text>
+              <Text style={u.fine}>Progress saves on this device.</Text>
               <View style={[u.row, { flexWrap: "wrap", gap: 10 }]}>
                 {signIns.google && (
                   <ProviderButton
@@ -1559,7 +1556,6 @@ function ClubBody() {
             >
               {page === "profile" && (
                 <>
-                  <Text style={u.kicker}>YOUR PLACE IN THE CLUB</Text>
                   <Text style={u.heading}>Player profile</Text>
                   <View
                     style={[
@@ -1634,11 +1630,6 @@ function ClubBody() {
                             ),
                         )}
                         % wins
-                      </Text>
-                      <Text style={u.body}>
-                        Current form · {Math.abs(player.stats.cpuStreak || 0)}{" "}
-                        {(player.stats.cpuStreak || 0) < 0 ? "losses" : "wins"}{" "}
-                        in a row
                       </Text>
                       <Text style={u.rewardText}>
                         🔥 Winning streak ·{" "}
@@ -1977,14 +1968,11 @@ function ClubBody() {
               {locked && player.level < locked.level ? (
                 <Text style={u.body}>
                   Earn {Math.max(0, (locked.level - 1) * 100 - player.xp)} more
-                  XP to reach this room. Practice challenges award 100 XP on
-                  your first completion.
+                  XP.
                 </Text>
               ) : (
                 <Text style={u.body}>
-                  {locked ? lockOf(player, locked) : ""}. Wins the referee
-                  checks count: computer matches and public online matches.
-                  Friend rooms and pass & play do not.
+                  {locked ? lockOf(player, locked) : ""}.
                 </Text>
               )}
               <Action

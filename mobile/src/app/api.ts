@@ -313,8 +313,8 @@ export async function api<T = any>(
     if (e instanceof ApiError) throw e;
     throw new Error(
       controller.signal.aborted
-        ? "CueMaster is taking too long to respond. The server may be waking up; please try again."
-        : "Unable to reach CueMaster. Check the connection and try again.",
+        ? "CueMaster took too long. Try again."
+        : "Can't reach CueMaster. Check your connection.",
     );
   } finally {
     clearTimeout(timeout);

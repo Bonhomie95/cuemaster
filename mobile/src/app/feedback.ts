@@ -46,7 +46,7 @@ export const warn = () => {
     () => {},
   );
 };
-/** The screen stays on while a game is in play: the queue and the table. Native only. */
+/** Holds the screen on while the component is mounted (the app root). Native only. */
 export const useAwake: (tag: string) => void =
   Platform.OS === "web"
     ? () => {}

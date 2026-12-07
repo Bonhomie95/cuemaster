@@ -42,21 +42,21 @@ export default function MorePage({
     {
       id: "profile",
       title: "Profile",
-      detail: `Level ${player.level} · your stats and look`,
+      detail: `Level ${player.level}`,
       icon: "user",
       accent: "#24dbb3",
     },
     {
       id: "leaderboard",
       title: "Leaderboard",
-      detail: `${player.trophies || 0} trophies · see who's on top`,
+      detail: `${player.trophies || 0} trophies`,
       icon: "bar-chart-2",
       accent: "#ffd05b",
     },
     {
       id: "leagues",
       title: "Leagues",
-      detail: "This week's table · top 10 move up",
+      detail: "This week's table",
       icon: "shield",
       accent: "#7fd0ff",
     },
@@ -93,7 +93,7 @@ export default function MorePage({
     {
       id: "tables",
       title: "Tables",
-      detail: "Six cities to unlock",
+      detail: "Lagos to Monaco",
       icon: "grid",
       accent: "#3fd0d8",
     },

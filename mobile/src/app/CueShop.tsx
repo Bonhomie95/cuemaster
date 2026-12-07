@@ -91,10 +91,6 @@ export default function CueShop({
           );
         })}
       </ScrollView>
-      <Text style={s.copy}>
-        Local matches use your equipped cue. Player 2 uses Club Maple. Cue
-        changes apply to the next match; free practice has no timer.
-      </Text>
     </View>
   );
 }
