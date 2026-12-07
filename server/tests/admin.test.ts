@@ -38,6 +38,18 @@ test(
       };
     };
     try {
+      // With no ADMIN_SETUP_KEY, as on any server whose owner has not opted in, setup is shut.
+      assert.equal(
+        (
+          await call("/admin/auth/setup", "POST", {
+            setupKey: "any key at all, long enough to try",
+            username: `qa-setup-${id}`,
+            name: "QA setup",
+            password: randomUUID() + randomUUID(),
+          })
+        ).status,
+        403,
+      );
       await db.collection<any>("administrators").insertOne({
         _id: id,
         username,

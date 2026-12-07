@@ -3,7 +3,7 @@ import { installAdminAuth, passwordHash } from "./adminAuth";
 import { revokeAppleToken } from "./appleTokens";
 import { randomUUID, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { drillTargets } from "./catalog";
+import { drillTargets, venues } from "./catalog";
 import type { Express, RequestHandler } from "express";
 import type { Db } from "mongodb";
 import { rateLimit } from "express-rate-limit";
@@ -121,6 +121,8 @@ export function installPlatform(
   app: Express,
   db: Db,
   required: RequestHandler,
+  /** Tables, queues and connections, held in the match server's memory. */
+  liveStats: () => unknown,
 ) {
   const users = db.collection<{
       _id: string;
@@ -298,9 +300,58 @@ export function installPlatform(
     res.status(204).end();
   });
   installUsdc(app, db, required);
+  // The house players are the club's own regulars, not people.
+  const people = { house: { $ne: true } };
+  const records = db.collection<any>("liveMatches");
+  void records.createIndex({ endedAt: -1 }).catch(() => {});
+  app.get("/admin/activity", staffRequired, admin, async (_req, res) => {
+    const day = new Date(Date.now() - 86_400_000),
+      week = new Date(Date.now() - 7 * 86_400_000);
+    // ponytail: the four counts scan the players collection; index createdAt and lastSeenAt
+    // once it holds about 100k players.
+    const [total, newToday, activeToday, activeWeek, ended] = await Promise.all(
+      [
+        users.countDocuments(people),
+        users.countDocuments({ ...people, createdAt: { $gte: day } }),
+        users.countDocuments({ ...people, lastSeenAt: { $gte: day } }),
+        users.countDocuments({ ...people, lastSeenAt: { $gte: week } }),
+        records
+          .find({ status: "ended" }, { projection: { actions: 0 } })
+          .sort({ endedAt: -1 })
+          .limit(20)
+          .toArray(),
+      ],
+    );
+    const found = new Map(
+      (
+        await users
+          .find(
+            { _id: { $in: ended.flatMap((m) => m.players) } },
+            { projection: { name: 1, house: 1 } },
+          )
+          .toArray()
+      ).map((u) => [u._id, u]),
+    );
+    res.json({
+      players: { total, newToday, activeToday, activeWeek },
+      live: liveStats(),
+      recent: ended.map((m) => ({
+        venue: venues.find((v) => v.id === m.venueId)?.name ?? m.venueId,
+        private: !!m.private,
+        reason: m.reason,
+        endedAt: m.endedAt,
+        winner: m.winner,
+        players: m.players.map((id: string) => ({
+          id,
+          name: found.get(id)?.name ?? "Deleted player",
+          house: !!found.get(id)?.house,
+        })),
+      })),
+    });
+  });
   app.get("/admin/overview", staffRequired, admin, async (_req, res) =>
     res.json({
-      players: await users.countDocuments(),
+      players: await users.countDocuments(people),
       tournaments: await events.countDocuments(),
       openReports: await reports.countDocuments({ status: "open" }),
       payoutsEnabled: false,
@@ -605,9 +656,12 @@ export function installPlatform(
             xp: 1,
             coins: 1,
             createdAt: 1,
+            lastSeenAt: 1,
+            house: 1,
           },
         },
       )
+      .sort({ createdAt: -1 })
       .limit(50)
       .toArray();
     res.json(rows.map(({ _id, ...p }) => ({ id: _id, ...p })));
