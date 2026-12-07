@@ -31,6 +31,50 @@
           ><button>Sign in</button>
         </form>
       </section>
+      <section id="setup" hidden>
+        <h1>Create the owner account</h1>
+        <p>
+          This is done once. Use the setup key you added to the server's
+          settings, and choose your own password (at least 16 characters).
+        </p>
+        <form id="setup-form">
+          <label
+            >Setup key<input
+              name="setupKey"
+              type="password"
+              autocomplete="off"
+              required /></label
+          ><label
+            >Username<input
+              name="username"
+              autocomplete="username"
+              pattern="[a-zA-Z0-9@._\-]{3,120}"
+              title="3 or more letters or numbers; . _ - @ are allowed"
+              required /></label
+          ><label
+            >Your name<input
+              name="name"
+              autocomplete="name"
+              minlength="2"
+              maxlength="80"
+              required /></label
+          ><label
+            >Password<input
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              minlength="16"
+              required /></label
+          ><label
+            >Password again<input
+              name="repeat"
+              type="password"
+              autocomplete="new-password"
+              minlength="16"
+              required /></label
+          ><button>Create owner account</button>
+        </form>
+      </section>
       <section id="password" hidden>
         <h1>Set your administrator password</h1>
         <p>
@@ -58,12 +102,24 @@
         <h1>Club management</h1>
         <div id="overview" class="cards"></div>
         <nav>
-          <button data-page="tournaments">Tournaments</button
+          <button data-page="activity">Activity</button
+          ><button data-page="tournaments">Tournaments</button
           ><button data-page="players">Players</button
           ><button data-page="reports">Reports</button
-          ><button data-page="staff">Administrators</button><button data-page="audit">Audit log</button>
+          ><button data-page="staff">Administrators</button
+          ><button data-page="audit">Audit log</button>
         </nav>
-        <section id="tournaments">
+        <section id="activity">
+          <h2>Activity</h2>
+          <div id="activity-cards" class="cards"></div>
+          <h3>Playing now</h3>
+          <p id="live-summary"></p>
+          <ul id="live-list" class="rows"></ul>
+          <h3>Last 20 matches</h3>
+          <ul id="recent-list" class="rows"></ul>
+          <p><small id="activity-time"></small></p>
+        </section>
+        <section id="tournaments" hidden>
           <h2>Tournaments</h2>
           <button id="new-event">Create tournament</button>
           <div id="event-list"></div>

@@ -83,6 +83,28 @@ $("login-form").onsubmit = (e) => {
     }
     $("dashboard").hidden = false;
     await dashboard();
+    await show("activity");
+  }, e.submitter);
+};
+// Before the first owner exists, the console offers to create one instead of a sign-in.
+run(async () => {
+  if ((await call("/auth/setup")).needed) {
+    $("login").hidden = true;
+    $("setup").hidden = false;
+  }
+});
+$("setup-form").onsubmit = (e) => {
+  e.preventDefault();
+  run(async () => {
+    const { repeat, ...data } = Object.fromEntries(new FormData(e.target));
+    if (data.password !== repeat)
+      throw Error("The two passwords are different. Type them again.");
+    await call("/auth/setup", "POST", data);
+    e.target.reset();
+    $("setup").hidden = true;
+    $("login").hidden = false;
+    $("login-form").elements.namedItem("username").value = data.username;
+    message("Owner account created. Sign in with your new password.");
   }, e.submitter);
 };
 $("password-form").onsubmit = (e) => {
@@ -109,25 +131,102 @@ $("logout").onclick = () =>
 async function dashboard() {
   const d = await call("/overview");
   $("overview").replaceChildren(
-    ...[
-      `${d.players} players`,
-      `${d.tournaments} tournaments`,
-      `${d.openReports} open reports`,
-    ].map((t) => node("article", t)),
+    ...[`${d.tournaments} tournaments`, `${d.openReports} open reports`].map(
+      (t) => node("article", t),
+    ),
   );
   await loadEvents();
 }
+async function show(page) {
+  for (const id of [
+    "activity",
+    "tournaments",
+    "players",
+    "reports",
+    "staff",
+    "audit",
+  ])
+    $(id).hidden = id !== page;
+  if (page === "activity") await loadActivity();
+  if (page === "tournaments") await loadEvents();
+  if (page === "players") await loadPlayers("");
+  if (page === "reports") await loadReports();
+  if (page === "staff") await loadStaff();
+  if (page === "audit") await loadAudit();
+}
 for (const b of document.querySelectorAll("[data-page]"))
-  b.onclick = () =>
-    run(async () => {
-      const page = b.dataset.page;
-      for (const id of ["tournaments", "players", "reports", "staff", "audit"])
-        $(id).hidden = id !== page;
-      if (page === "tournaments") await loadEvents();
-      if (page === "reports") await loadReports();
-      if (page === "staff") await loadStaff();
-      if (page === "audit") await loadAudit();
-    });
+  b.onclick = () => run(() => show(b.dataset.page));
+const who = (p) => p.name + (p.house ? " (house)" : "");
+function ago(at) {
+  const min = Math.round((Date.now() - new Date(at)) / 60000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  if (min < 1440) return `${Math.round(min / 60)} h ago`;
+  return new Date(at).toLocaleDateString();
+}
+function lines(id, texts, empty) {
+  $(id).replaceChildren(
+    ...(texts.length ? texts : [empty]).map((t) => node("li", t)),
+  );
+}
+async function loadActivity() {
+  const { players: p, live, recent } = await call("/activity");
+  $("activity-cards").replaceChildren(
+    ...[
+      [p.total, "players"],
+      [p.newToday, "new in the last 24 hours"],
+      [p.activeToday, "active in the last 24 hours"],
+      [p.activeWeek, "active in the last 7 days"],
+      [live.tables.length, "tables in play"],
+      [live.searching, "searching for an opponent"],
+    ].map(([n, label]) => {
+      const card = node("article", "");
+      card.append(node("b", n.toLocaleString()), node("span", label));
+      return card;
+    }),
+  );
+  $("live-summary").textContent =
+    `${live.connected} connected to online play · ${live.waitingRooms} friend ${live.waitingRooms === 1 ? "code" : "codes"} waiting`;
+  lines(
+    "live-list",
+    live.tables.map(
+      (t) =>
+        `${t.players.map(who).join(" vs ")} · ${t.venue} · ${t.private ? "friends' table" : "online"}`,
+    ),
+    "Nobody is at a table right now.",
+  );
+  lines(
+    "recent-list",
+    recent.map((m) => {
+      const won = m.players.find((x) => x.id === m.winner),
+        lost = m.players.find((x) => x.id !== m.winner);
+      const how = won
+        ? `${who(won)} beat ${who(lost)}` +
+          ({
+            resign: ` (${who(lost)} resigned)`,
+            idle: ` (${who(lost)} ran out of time)`,
+            disconnect: ` (${who(lost)} left)`,
+          }[m.reason] || "")
+        : `${m.players.map(who).join(" vs ")}: no winner, both left`;
+      return [how, m.venue, m.private && "friends' table", ago(m.endedAt)]
+        .filter(Boolean)
+        .join(" · ");
+    }),
+    "No finished matches yet.",
+  );
+  $("activity-time").textContent =
+    `Updated ${new Date().toLocaleTimeString()}. Refreshes every 20 seconds.`;
+}
+// Only while Activity is on screen: a signed-out or background tab sends nothing.
+setInterval(() => {
+  if (
+    token &&
+    !$("dashboard").hidden &&
+    !$("activity").hidden &&
+    !document.hidden
+  )
+    run(loadActivity);
+}, 20000);
 function edit(event) {
   editing = event || null;
   const f = $("event-form");
@@ -289,75 +388,76 @@ $("event-form").onsubmit = (e) => {
 };
 $("player-search").onsubmit = (e) => {
   e.preventDefault();
-  run(async () => {
-    const q = new FormData(e.target).get("q");
-    const players = await call("/players?q=" + encodeURIComponent(q));
-    $("player-list").replaceChildren(
-      ...players.map((p) => {
-        const n = node("article", "");
+  run(() => loadPlayers(new FormData(e.target).get("q")), e.submitter);
+};
+/** The newest 50 players, or those matching a name or player ID. */
+async function loadPlayers(q) {
+  const players = await call("/players?q=" + encodeURIComponent(q));
+  $("player-list").replaceChildren(
+    ...players.map((p) => {
+      const n = node("article", "");
+      n.append(
+        node("h3", who(p)),
+        node(
+          "p",
+          `${p.id} · joined ${p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "unknown"} · last seen ${p.lastSeenAt ? ago(p.lastSeenAt) : "unknown"} · ${p.xp} XP · ${p.coins} coins · ${p.banned ? "Banned" : p.suspended ? "Suspended" : "Active"}`,
+        ),
+      );
+      const patch = async (fields, done) => {
+        const reason = prompt("Reason (at least 5 characters)");
+        if (!reason) return;
+        await call("/players/" + p.id, "PATCH", { ...fields, reason });
+        message(done || "Player updated. Search again to refresh.");
+      };
+      if (!p.banned)
         n.append(
-          node("h3", p.name),
-          node(
-            "p",
-            `${p.id} · ${p.xp} XP · ${p.coins} coins · ${p.banned ? "Banned" : p.suspended ? "Suspended" : "Active"}`,
+          button(p.suspended ? "Unsuspend" : "Suspend", () =>
+            patch({ suspended: !p.suspended }),
           ),
         );
-        const patch = async (fields, done) => {
-          const reason = prompt("Reason (at least 5 characters)");
-          if (!reason) return;
-          await call("/players/" + p.id, "PATCH", { ...fields, reason });
-          message(done || "Player updated. Search again to refresh.");
-        };
-        if (!p.banned)
-          n.append(
-            button(p.suspended ? "Unsuspend" : "Suspend", () =>
-              patch({ suspended: !p.suspended }),
-            ),
-          );
-        n.append(
-          button(p.banned ? "Unban" : "Ban", () => {
-            if (
-              p.banned ||
-              confirm(
-                `Ban ${p.name}? This is permanent until an administrator unbans them.`,
-              )
+      n.append(
+        button(p.banned ? "Unban" : "Ban", () => {
+          if (
+            p.banned ||
+            confirm(
+              `Ban ${p.name}? This is permanent until an administrator unbans them.`,
             )
-              void patch({ banned: !p.banned });
-          }),
-          button("Set coins / XP", () => {
-            const coins = prompt("Coins", p.coins);
-            if (coins === null) return;
-            const xp = prompt("XP", p.xp);
-            if (xp === null) return;
-            void patch({ coins: Number(coins), xp: Number(xp) });
-          }),
-        );
-        const remove = button("Delete account", async () => {
-          if (!confirm(`Permanently delete ${p.name}? This cannot be undone.`))
-            return;
-          const reason = prompt("Reason (at least 5 characters)");
+          )
+            void patch({ banned: !p.banned });
+        }),
+        button("Set coins / XP", () => {
+          const coins = prompt("Coins", p.coins);
+          if (coins === null) return;
+          const xp = prompt("XP", p.xp);
+          if (xp === null) return;
+          void patch({ coins: Number(coins), xp: Number(xp) });
+        }),
+      );
+      const remove = button("Delete account", async () => {
+        if (!confirm(`Permanently delete ${p.name}? This cannot be undone.`))
+          return;
+        const reason = prompt("Reason (at least 5 characters)");
+        if (!reason) return;
+        await call("/players/" + p.id, "DELETE", { reason });
+        n.remove();
+        message("Player deleted.");
+      });
+      remove.className = "danger";
+      n.append(
+        remove,
+        button("Change reported name", async () => {
+          const name = prompt("Replacement name");
+          if (!name) return;
+          const reason = prompt("Moderation reason");
           if (!reason) return;
-          await call("/players/" + p.id, "DELETE", { reason });
-          n.remove();
-          message("Player deleted.");
-        });
-        remove.className = "danger";
-        n.append(
-          remove,
-          button("Change reported name", async () => {
-            const name = prompt("Replacement name");
-            if (!name) return;
-            const reason = prompt("Moderation reason");
-            if (!reason) return;
-            await call("/players/" + p.id, "PATCH", { name, reason });
-            message("Name updated.");
-          }),
-        );
-        return n;
-      }),
-    );
-  }, e.submitter);
-};
+          await call("/players/" + p.id, "PATCH", { name, reason });
+          message("Name updated.");
+        }),
+      );
+      return n;
+    }),
+  );
+}
 async function loadReports() {
   const reports = await call("/reports");
   $("report-list").replaceChildren(

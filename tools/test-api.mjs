@@ -62,6 +62,7 @@ try {
       // Pin the feature switches so a developer's own .env cannot change what the suites assert.
       ADS_PROVIDER: "admob-test",
       STORE_BILLING: "",
+      ADMIN_SETUP_KEY: "",
       NODE_ENV: "test",
       ...perSuite,
     };
