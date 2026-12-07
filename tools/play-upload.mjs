@@ -3,9 +3,12 @@
 //
 //   node tools/play-upload.mjs <service-account.json> [--bundle artifacts/release/x.aab] [--skip-products]
 //   node tools/play-upload.mjs <service-account.json> --bundle x.aab --internal-only
+//   node tools/play-upload.mjs <service-account.json> --listings-only
 //
 // --internal-only puts the bundle on the internal testing track and touches nothing else, so a
 // release that is in review on production stays exactly as submitted.
+// --listings-only sends the store text (English and the translations in play-listings.mjs) and
+// nothing else. Send it after a review has finished: changes sent during one restart it.
 //
 // The service account must be added under Play Console → Users and permissions with access to
 // the app. Re-running is safe: listings and products are overwritten, images are replaced.
@@ -15,6 +18,7 @@ import { tmpdir } from "node:os";
 import { createSign } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import TRANSLATIONS from "./play-listings.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const PKG = "com.bonhomie.cuemaster";
@@ -144,7 +148,7 @@ PROPER 8-BALL RULES
 Groups, fouls, ball in hand and break choices are all here, so a smart safety matters as much as a long pot.
 
 SOMETHING TO WIN EVERY DAY
-Daily login rewards, free coins every four hours, a free spin, the Lucky Shot at the prize rings, three daily missions, the season CueMaster Pass, a reward crate for every win and a piggy bank that fills with every match.
+Daily login rewards, free coins every four hours, a free spin, the Lucky Shot at the prize rings, three daily missions, the season CueMaster Pass, reward crates for your wins and a piggy bank that fills with every match.
 
 SIMPLE CONTROLS, DEEP GAME
 Drag to aim, set spin with a touch, pull back for power. Easy to pick up, hard to master.
@@ -213,12 +217,14 @@ export const PRODUCTS = [
 
 // ------------------------------------------------------------------ run
 const internalOnly = args.includes("--internal-only");
+const listingsOnly = args.includes("--listings-only");
 if (internalOnly && !bundle) throw Error("--internal-only needs --bundle");
 if (!args.includes("--products-only")) {
   const edit = await call("POST", `${API}/edits`, {});
   const E = `${API}/edits/${edit.id}`;
   console.log("edit", edit.id);
-  if (!internalOnly) await pushListing(E, edit.id);
+  if (listingsOnly) await pushText(E);
+  else if (!internalOnly) await pushListing(E, edit.id);
   if (bundle) {
     let up;
     try {
@@ -273,9 +279,16 @@ if (!args.includes("--products-only")) {
     console.log("edit committed and sent for review");
   }
 }
-async function pushListing(E, editId) {
+// Play shows the listing in the phone's language when there is one, English otherwise; the
+// screenshots are the English ones everywhere.
+async function pushText(E) {
   await call("PUT", `${E}/listings/${LANG}`, LISTING);
-  console.log("listing ok");
+  for (const [language, text] of Object.entries(TRANSLATIONS))
+    await call("PUT", `${E}/listings/${language}`, { language, ...text });
+  console.log("listings ok:", LANG, ...Object.keys(TRANSLATIONS));
+}
+async function pushListing(E, editId) {
+  await pushText(E);
   await call("PATCH", `${E}/details`, DETAILS);
   console.log("details ok");
   for (const [type, files] of Object.entries(IMAGES)) {
@@ -292,7 +305,7 @@ async function pushListing(E, editId) {
   }
 }
 
-if (!args.includes("--skip-products") && !internalOnly) {
+if (!args.includes("--skip-products") && !internalOnly && !listingsOnly) {
   // One-time products through the current monetization API: an upsert per product with every
   // region priced from the USD price (Google converts and rounds), then the purchase option is
   // activated. The legacy inappproducts endpoint refuses new apps.
