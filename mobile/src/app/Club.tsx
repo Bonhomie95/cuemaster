@@ -951,7 +951,7 @@ function ClubBody() {
       onRequestClose={() => setLevelUp(null)}
     >
       <View style={u.scrim}>
-        <Enter style={[u.eventModal, u.levelCard]}>
+        <Enter pop from={0} style={[u.eventModal, u.levelCard]}>
           <Pulse style={u.levelBadge}>
             <Text style={u.levelNumber}>{levelUp}</Text>
           </Pulse>
@@ -1009,13 +1009,15 @@ function ClubBody() {
   );
   if (search && player && !launch)
     return (
-      <MatchSearch
-        venue={search.venue}
-        player={player}
-        kind={search.kind}
-        code={search.code}
-        onCancel={() => setSearch(null)}
-      />
+      <PageFade token="search" style={{ flex: 1 }}>
+        <MatchSearch
+          venue={search.venue}
+          player={player}
+          kind={search.kind}
+          code={search.code}
+          onCancel={() => setSearch(null)}
+        />
+      </PageFade>
     );
   if (launch && player)
     return (
@@ -1049,10 +1051,7 @@ function ClubBody() {
           onPlayAgain={
             launch.kind === "local" && launch.venue
               ? () =>
-                  void enterLocal(
-                    launch.venue!,
-                    launch.opponent ? "cpu" : "local",
-                  )
+                  enterLocal(launch.venue!, launch.opponent ? "cpu" : "local")
               : undefined
           }
           paidMatch={launch.kind === "local" || launch.kind === "online"}
@@ -1302,7 +1301,9 @@ function ClubBody() {
       </View>
     );
   return (
-    <View
+    // Coming back from a match or the queue fades the club in instead of cutting to it.
+    <PageFade
+      token="club"
       style={{ flex: 1, justifyContent: "center", backgroundColor: "#060c13" }}
     >
       <View
@@ -2128,7 +2129,7 @@ function ClubBody() {
           </View>
         </Modal>
       </View>
-    </View>
+    </PageFade>
   );
 }
 const version = Constants.expoConfig?.version || "";

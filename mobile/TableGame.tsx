@@ -1394,6 +1394,7 @@ function Game({
                 : "Play again"
             }
             primaryDisabled={isOnline && online.rematchAsked}
+            primaryStays={isOnline}
             status={
               isOnline
                 ? online.opponentLeft

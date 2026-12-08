@@ -382,7 +382,7 @@ export default function Rewards({
             </CrateBurst>
             <Text style={s.heading}>{opened?.opened?.name}</Text>
             {revealed ? (
-              <Enter>
+              <Enter pop>
                 <View style={{ gap: 12, alignItems: "center" }}>
                   <View style={s.rewardRow}>
                     <Feather name="circle" size={20} color="#ffd05b" />

@@ -83,12 +83,16 @@ export function Press({
 /**
  * Mount transition: rise and fade in. `index` staggers a row or a grid so items arrive in
  * sequence rather than all at once, which is what makes a list feel dealt rather than drawn.
+ * `pop` grows it in with a small overshoot, for things that should land (a result, a prize);
+ * `delay` holds the whole sequence back, e.g. until the card around it has arrived.
  */
 export function Enter({
   children,
   index = 0,
   from = 14,
   duration = 320,
+  delay = 0,
+  pop = false,
   style,
   ...rest
 }: ViewProps & {
@@ -96,6 +100,8 @@ export function Enter({
   index?: number;
   from?: number;
   duration?: number;
+  delay?: number;
+  pop?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const progress = useRef(new Animated.Value(0)).current;
@@ -103,13 +109,17 @@ export function Enter({
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration,
-      delay: Math.min(index, 8) * 55,
-      easing: Easing.out(Easing.cubic),
+      delay: delay + Math.min(index, 8) * 55,
+      easing: pop ? Easing.out(Easing.back(1.8)) : Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [progress, index, duration]);
+  }, [progress, index, duration, delay, pop]);
+  const move = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [from, 0],
+  });
   return (
     <Animated.View
       {...rest}
@@ -117,14 +127,17 @@ export function Enter({
         style,
         {
           opacity: progress,
-          transform: [
-            {
-              translateY: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: [from, 0],
-              }),
-            },
-          ],
+          transform: pop
+            ? [
+                { translateY: move },
+                {
+                  scale: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.8, 1],
+                  }),
+                },
+              ]
+            : [{ translateY: move }],
         },
       ]}
     >

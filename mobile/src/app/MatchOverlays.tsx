@@ -229,6 +229,7 @@ export function ResultCard({
   primary,
   primaryLabel,
   primaryDisabled,
+  primaryStays,
   secondaryLabel,
   onSecondary,
   status,
@@ -237,6 +238,8 @@ export function ResultCard({
   primary?: () => void;
   primaryLabel?: string;
   primaryDisabled?: boolean;
+  /** The primary button keeps the card up (an online rematch waits for the other player). */
+  primaryStays?: boolean;
   secondaryLabel: string;
   onSecondary: () => void;
   status?: string;
@@ -244,6 +247,16 @@ export function ResultCard({
   // A decided rack gets a drum roll over the final table, then the card and its sting.
   const suspense = !result.draw && !result.kicker;
   const [shown, setShown] = useState(!suspense);
+  const appear = useRef(new Animated.Value(0)).current;
+  const leave = useRef(new Animated.Value(0)).current;
+  const leaving = useRef(false);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   useEffect(() => {
     const land = () => {
       setShown(true);
@@ -257,84 +270,167 @@ export function ResultCard({
     const timer = setTimeout(land, DRUM_ROLL_MS);
     return () => clearTimeout(timer);
   }, [result.won]);
+  useEffect(() => {
+    if (!shown) return;
+    const animation = Animated.timing(appear, {
+      toValue: 1,
+      duration: 220,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [shown, appear]);
+  // Leaving (or racking again) fades the card away first, so the next screen follows on.
+  // If the card is still here once that has settled (no coins, no connection), it comes back.
+  const away = (next: () => void) => () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    Animated.timing(leave, {
+      toValue: 1,
+      duration: 180,
+      easing: Easing.in(Easing.quad),
+      useNativeDriver: true,
+    }).start(() =>
+      Promise.resolve(next())
+        .catch(() => {})
+        .then(() =>
+          setTimeout(() => {
+            if (!mounted.current) return;
+            leaving.current = false;
+            Animated.timing(leave, {
+              toValue: 0,
+              duration: 180,
+              useNativeDriver: true,
+            }).start();
+          }, 400),
+        ),
+    );
+  };
   const accent = result.won ? "#ffd05b" : result.draw ? "#9fc0d6" : "#7f96a8";
   if (!shown) return null;
+  // The prizes are dealt one by one once the card has landed; the crate drops in.
+  const rewards: { key: string; drop?: boolean; node: React.ReactNode }[] = [];
+  if (result.pot > 0)
+    rewards.push({
+      key: "coins",
+      node: (
+        <Reward
+          icon={<Image source={icons.coin} style={s.rewardImage} />}
+          value={<CountUp value={result.pot} style={s.rewardValue} />}
+          label="COINS"
+        />
+      ),
+    });
+  if (result.refunded)
+    rewards.push({
+      key: "refund",
+      node: (
+        <Reward
+          icon={<Feather name="rotate-ccw" size={18} color="#9fc0d6" />}
+          value={<Text style={s.rewardValue}>{result.refunded}</Text>}
+          label="REFUNDED"
+        />
+      ),
+    });
+  if (result.crate)
+    rewards.push({
+      key: "crate",
+      drop: true,
+      node: (
+        <Reward
+          icon={
+            <Pulse>
+              <Image
+                source={icons.crate[result.crate.tier]}
+                style={s.rewardImage}
+              />
+            </Pulse>
+          }
+          value={
+            <Text style={[s.rewardValue, { fontSize: 14 }]}>
+              {result.crate.name}
+            </Text>
+          }
+          label="SEALED"
+        />
+      ),
+    });
+  if (result.xp > 0)
+    rewards.push({
+      key: "xp",
+      node: (
+        <Reward
+          icon={<Feather name="trending-up" size={18} color="#4aa8ff" />}
+          value={<Text style={s.rewardValue}>+{result.xp}</Text>}
+          label="XP"
+        />
+      ),
+    });
+  if (result.trophies)
+    rewards.push({
+      key: "trophies",
+      node: (
+        <Reward
+          icon={<Feather name="award" size={18} color="#b98cff" />}
+          value={
+            <Text style={s.rewardValue}>
+              {result.trophies > 0 ? "+" : ""}
+              {result.trophies}
+            </Text>
+          }
+          label="TROPHIES"
+        />
+      ),
+    });
   return (
-    <View style={s.resultRoot} accessibilityLiveRegion="polite">
+    <Animated.View
+      style={[
+        s.resultRoot,
+        {
+          opacity: Animated.multiply(
+            appear,
+            leave.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+          ),
+        },
+      ]}
+      accessibilityLiveRegion="polite"
+    >
       <Confetti play={result.won} />
-      <Enter style={s.resultCard}>
+      <Enter pop={result.won} from={result.won ? 0 : 14} style={s.resultCard}>
         <LinearGradient
           pointerEvents="none"
           colors={[result.won ? "#ffd05b30" : "#ffffff10", "#00000000"]}
           style={StyleSheet.absoluteFill}
         />
-        <Text style={[s.resultKicker, { color: accent }]}>
-          {result.kicker ??
-            (result.won ? "VICTORY" : result.draw ? "NO RESULT" : "DEFEAT")}
-        </Text>
+        <Enter pop delay={160} from={0}>
+          <Text style={[s.resultKicker, { color: accent }]}>
+            {result.kicker ??
+              (result.won ? "VICTORY" : result.draw ? "NO RESULT" : "DEFEAT")}
+          </Text>
+        </Enter>
         <Text style={s.resultTitle}>{result.title}</Text>
         {!!result.note && <Text style={s.resultNote}>{result.note}</Text>}
         <View style={s.rewardRow}>
-          {result.pot > 0 && (
-            <Reward
-              icon={<Image source={icons.coin} style={s.rewardImage} />}
-              value={<CountUp value={result.pot} style={s.rewardValue} />}
-              label="COINS"
-            />
-          )}
-          {!!result.refunded && (
-            <Reward
-              icon={<Feather name="rotate-ccw" size={18} color="#9fc0d6" />}
-              value={<Text style={s.rewardValue}>{result.refunded}</Text>}
-              label="REFUNDED"
-            />
-          )}
-          {!!result.crate && (
-            <Reward
-              icon={
-                <Pulse>
-                  <Image
-                    source={icons.crate[result.crate.tier]}
-                    style={s.rewardImage}
-                  />
-                </Pulse>
-              }
-              value={
-                <Text style={[s.rewardValue, { fontSize: 14 }]}>
-                  {result.crate.name}
-                </Text>
-              }
-              label="SEALED"
-            />
-          )}
-          {result.xp > 0 && (
-            <Reward
-              icon={<Feather name="trending-up" size={18} color="#4aa8ff" />}
-              value={<Text style={s.rewardValue}>+{result.xp}</Text>}
-              label="XP"
-            />
-          )}
-          {!!result.trophies && (
-            <Reward
-              icon={<Feather name="award" size={18} color="#b98cff" />}
-              value={
-                <Text style={s.rewardValue}>
-                  {result.trophies > 0 ? "+" : ""}
-                  {result.trophies}
-                </Text>
-              }
-              label="TROPHIES"
-            />
-          )}
+          {rewards.map((r, i) => (
+            <Enter
+              key={r.key}
+              index={i * 2}
+              delay={280}
+              pop={r.drop}
+              from={r.drop ? -26 : 12}
+            >
+              {r.node}
+            </Enter>
+          ))}
         </View>
         {!!status && <Text style={s.resultStatus}>{status}</Text>}
-        <View style={s.resultActions}>
+        <Enter delay={360} index={rewards.length * 2} style={s.resultActions}>
           {primary && (
             <Press
               accessibilityRole="button"
               accessibilityLabel={primaryLabel}
               disabled={primaryDisabled}
-              onPress={primary}
+              onPress={primaryStays ? primary : away(primary)}
               style={[s.primary, primaryDisabled && { opacity: 0.5 }]}
             >
               <Feather name="repeat" size={15} color="#10233a" />
@@ -344,14 +440,14 @@ export function ResultCard({
           <Press
             accessibilityRole="button"
             accessibilityLabel={secondaryLabel}
-            onPress={onSecondary}
+            onPress={away(onSecondary)}
             style={s.secondary}
           >
             <Text style={s.secondaryText}>{secondaryLabel}</Text>
           </Press>
-        </View>
+        </Enter>
       </Enter>
-    </View>
+    </Animated.View>
   );
 }
 function Reward({
