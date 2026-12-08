@@ -7,7 +7,6 @@ import React, {
 import {
   View,
   Text,
-  Image,
   StyleSheet,
   Animated,
   Easing,
@@ -16,7 +15,7 @@ import {
 } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
-import { API, Player, Venue, coinsShort } from "./api";
+import { API, Player, Venue, coinsShort, flag } from "./api";
 import { venueArt } from "./art";
 import { Avatar } from "./avatar";
 import { Press, Pulse, Enter } from "./motion";
@@ -45,24 +44,34 @@ export default function MatchSearch({
   onCancel: () => void;
 }) {
   useSyncExternalStore(online.subscribe, online.snapshot);
-  const [seconds, setSeconds] = useState(0);
   const [code, setCode] = useState(invited);
-  const rotation = useRef(new Animated.Value(0)).current;
+  // The two seats slide in from the sides, VS lands between them, and the backdrop drifts.
+  const arrive = useRef(new Animated.Value(0)).current;
+  const drift = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const spin = Animated.loop(
-      Animated.timing(rotation, {
-        toValue: 1,
-        duration: 1600,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
+    Animated.spring(arrive, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 9,
+      bounciness: 6,
+    }).start();
+    const pan = Animated.loop(
+      Animated.sequence([
+        Animated.timing(drift, {
+          toValue: 1,
+          duration: 9000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(drift, {
+          toValue: 0,
+          duration: 9000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
     );
-    spin.start();
-    const start = Date.now();
-    const timer = setInterval(
-      () => setSeconds(Math.floor((Date.now() - start) / 1000)),
-      500,
-    );
+    pan.start();
     if (venue && kind === "queue")
       online.queue(venue.id).catch((e) => {
         online.error = e.message;
@@ -75,20 +84,30 @@ export default function MatchSearch({
       online.join(invited).catch((e) => {
         online.error = e.message;
       });
-    return () => {
-      spin.stop();
-      clearInterval(timer);
-    };
+    return () => pan.stop();
   }, [venue?.id, kind]);
   const waiting =
     online.status === "queued" ||
     online.status === "room" ||
     online.status === "connecting";
-  // A soft sonar ping every two seconds while the search runs (silent when sound is off).
+  // A soft sonar ping with every sweep of the rings (silent when sound is off). No clock: a
+  // search ends in a match within seconds, and counting them only made the wait feel longer.
   useEffect(() => {
-    if (waiting && seconds > 0 && seconds % 2 === 0) sfx("search", 0.45);
-  }, [seconds]);
-  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    if (!waiting) return;
+    const ping = setInterval(() => sfx("search", 0.45), SWEEP_MS);
+    return () => clearInterval(ping);
+  }, [waiting]);
+  const slide = (from: number) => ({
+    opacity: arrive,
+    transform: [
+      {
+        translateX: arrive.interpolate({
+          inputRange: [0, 1],
+          outputRange: [from, 0],
+        }),
+      },
+    ],
+  });
   const joinRoom = () => {
     if (code.length !== 5 || online.status === "connecting") return;
     void online.join(code).catch((e) => {
@@ -99,24 +118,47 @@ export default function MatchSearch({
     <View style={s.root}>
       <StatusBar hidden />
       {venue && (
-        <Image
+        <Animated.Image
           source={venueArt[venue.id]}
-          style={[StyleSheet.absoluteFill, s.backdrop]}
+          style={[
+            StyleSheet.absoluteFill,
+            s.backdrop,
+            {
+              transform: [
+                {
+                  scale: drift.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1.04, 1.12],
+                  }),
+                },
+                {
+                  translateX: drift.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-14, 14],
+                  }),
+                },
+              ],
+            },
+          ]}
           blurRadius={10}
         />
       )}
       <View style={s.scrim} />
-      <Text style={s.eyebrow}>
-        {kind === "join"
-          ? "JOIN A FRIEND"
-          : kind === "host"
-            ? "PRIVATE TABLE"
-            : "FINDING AN OPPONENT"}
-      </Text>
-      {venue && (
-        <Text style={s.title}>
-          {venue.name} · ◉ {coinsShort(venue.entry * 2)}
+      <Enter from={-8}>
+        <Text style={s.eyebrow}>
+          {kind === "join"
+            ? "JOIN A FRIEND"
+            : kind === "host"
+              ? "PRIVATE TABLE"
+              : "FINDING AN OPPONENT"}
         </Text>
+      </Enter>
+      {venue && (
+        <Enter index={1} from={-8}>
+          <Text style={s.title}>
+            {venue.name} · ◉ {coinsShort(venue.entry * 2)}
+          </Text>
+        </Enter>
       )}
       {kind === "join" ? (
         <Enter style={s.joinBox}>
@@ -153,7 +195,7 @@ export default function MatchSearch({
         </Enter>
       ) : (
         <View style={s.duel}>
-          <View style={s.player}>
+          <Animated.View style={[s.player, slide(-220)]}>
             <Avatar id={player.avatar} size={72} mine style={s.avatar} />
             <Text style={s.name} numberOfLines={1}>
               {player.name}
@@ -161,26 +203,27 @@ export default function MatchSearch({
             <Text style={s.copy}>
               LV {player.level} · {player.trophies || 0} trophies
             </Text>
-          </View>
-          <View style={s.centre}>
-            <Animated.View
-              style={[
-                s.ring,
-                {
-                  transform: [
-                    {
-                      rotate: rotation.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ["0deg", "360deg"],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-            <Text style={s.vs}>VS</Text>
-            {kind === "queue" && <Text style={s.clock}>{clock}</Text>}
-          </View>
+          </Animated.View>
+          <Animated.View
+            style={[
+              s.centre,
+              {
+                opacity: arrive,
+                transform: [
+                  {
+                    scale: arrive.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [2.2, 1],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <Pulse>
+              <Text style={s.vs}>VS</Text>
+            </Pulse>
+          </Animated.View>
           {kind === "host" && online.roomCode ? (
             <Enter style={s.codeCard}>
               <Text style={s.copy}>Room code</Text>
@@ -210,17 +253,24 @@ export default function MatchSearch({
               </Press>
             </Enter>
           ) : (
-            <View style={s.player}>
-              <Pulse style={[s.avatar, s.unknown]}>
-                <Text style={s.question}>?</Text>
-              </Pulse>
+            <Animated.View style={[s.player, slide(220)]}>
+              <View style={s.seat}>
+                {waiting && <Sonar />}
+                {kind === "queue" ? (
+                  <Scan />
+                ) : (
+                  <Pulse style={[s.avatar, s.unknown]}>
+                    <Text style={s.question}>?</Text>
+                  </Pulse>
+                )}
+              </View>
               <Text style={s.name}>
                 {kind === "host" ? "Your friend" : "Opponent"}
               </Text>
               <Text style={s.copy}>
                 {kind === "host" ? "Opening a table…" : "Searching…"}
               </Text>
-            </View>
+            </Animated.View>
           )}
         </View>
       )}
@@ -249,6 +299,73 @@ export default function MatchSearch({
           <Text style={s.cancelText}>{waiting ? "Cancel" : "Back"}</Text>
         </Press>
       </View>
+    </View>
+  );
+}
+const SWEEP_MS = 2000;
+/** Rings sweeping out from the empty seat, one every third of a sweep. */
+function Sonar() {
+  const rings = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    const loops = rings.map((v) =>
+      Animated.loop(
+        Animated.timing(v, {
+          toValue: 1,
+          duration: SWEEP_MS,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ),
+    );
+    const starts = loops.map((loop, i) =>
+      setTimeout(() => loop.start(), (i * SWEEP_MS) / 3),
+    );
+    return () => {
+      starts.forEach(clearTimeout);
+      loops.forEach((loop) => loop.stop());
+    };
+  }, [rings]);
+  return (
+    <>
+      {rings.map((v, i) => (
+        <Animated.View
+          key={i}
+          pointerEvents="none"
+          style={[
+            s.sonar,
+            {
+              opacity: v.interpolate({
+                inputRange: [0, 0.15, 1],
+                outputRange: [0, 0.55, 0],
+              }),
+              transform: [
+                {
+                  scale: v.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 2.3],
+                  }),
+                },
+              ],
+            },
+          ]}
+        />
+      ))}
+    </>
+  );
+}
+/** Where rivals come from: the flags flick past in the empty seat while the club looks. */
+const FLAGS = "NG GH KE ZA EG US GB IN AE FR BR JP DE IT ES TR"
+  .split(" ")
+  .map(flag);
+function Scan() {
+  const [n, setN] = useState(() => Math.floor(Math.random() * FLAGS.length));
+  useEffect(() => {
+    const flick = setInterval(() => setN((i) => (i + 1) % FLAGS.length), 160);
+    return () => clearInterval(flick);
+  }, []);
+  return (
+    <View style={[s.avatar, s.unknown]}>
+      <Text style={s.scanFlag}>{FLAGS[n]}</Text>
     </View>
   );
 }
@@ -301,16 +418,22 @@ const s = StyleSheet.create({
   question: { fontSize: 28, color: "#ffd05b", fontWeight: "900" },
   name: { fontSize: 15, color: "#f0f4f8", fontWeight: "800", maxWidth: 160 },
   copy: { fontSize: 11, color: "#a9c4d6", textAlign: "center" },
-  vs: { color: "#fffdf3", fontSize: 20, fontWeight: "900", letterSpacing: 2 },
-  clock: { color: "#a9c4d6", fontSize: 12, fontVariant: ["tabular-nums"] },
-  ring: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 3,
-    borderColor: "#284e5e",
-    borderTopColor: "#ffd05b",
+  vs: { color: "#fffdf3", fontSize: 24, fontWeight: "900", letterSpacing: 2 },
+  seat: {
+    width: 72,
+    height: 72,
+    alignItems: "center",
+    justifyContent: "center",
   },
+  sonar: {
+    position: "absolute",
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 2,
+    borderColor: "#ffd05b",
+  },
+  scanFlag: { fontSize: 34 },
   status: {
     fontSize: 13,
     color: "#eff6fc",
