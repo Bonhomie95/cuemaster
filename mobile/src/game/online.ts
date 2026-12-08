@@ -1,6 +1,7 @@
 import { API, sessionToken, Player, Venue } from "../app/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { session, Action, TableState, devAdopt } from "./session";
+import { RULES_KNOWN } from "./progress";
 
 /**
  * The phone's half of an online match: one socket to the server's referee, and the glue that
@@ -109,7 +110,8 @@ class Online {
         reject(new Error("The match server is waking up. Try again."));
         ws.close();
       }, 40000);
-      ws.onopen = () => ws.send(JSON.stringify({ t: "hello", token }));
+      ws.onopen = () =>
+        ws.send(JSON.stringify({ t: "hello", token, rules: RULES_KNOWN }));
       ws.onmessage = (e) => {
         const m = JSON.parse(String(e.data));
         if (m.t === "welcome") {
@@ -287,6 +289,8 @@ class Online {
     session.matchRules = true;
     session.cueIds = [m.cues[m.seat], m.cues[1 - m.seat]];
     session.skin = m.venue.skin;
+    // The server picks the rules both phones know; a server from before tiers sends none.
+    session.rules = m.rules || 0;
     session.reset("break");
     session.remote = { ...m.opponent, seat: 1 - m.seat };
     if (resume && m.state) {

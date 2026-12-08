@@ -355,11 +355,13 @@ const shot = shotInput.strict();
 const CPU_WIN_XP = 30;
 // Embedded match state makes charging and retry protection a single atomic write.
 app.post("/local-matches/start", required, async (req: any, res) => {
-  const { venueId, requestId, mode } = z
+  const { venueId, requestId, mode, rules } = z
     .object({
       venueId: z.string(),
       requestId: z.string().uuid(),
       mode: z.enum(["local", "cpu"]).default("local"),
+      // The highest rules tier the app plays; apps from before tiers send none and get Classic.
+      rules: z.number().int().min(0).max(99).default(0),
     })
     .parse(req.body);
   const v = venues.find((v) => v.id === venueId);
@@ -379,6 +381,7 @@ app.post("/local-matches/start", required, async (req: any, res) => {
     venueId: v.id,
     entry: v.entry,
     mode,
+    rules: Math.min(v.rules, rules),
     opponent:
       mode === "cpu"
         ? makeCpu(u.stats || {}, randomBytes(4).readUInt32BE())
@@ -419,7 +422,10 @@ app.get("/local-matches/active", required, async (req: any, res) =>
   ),
 );
 const action = z.discriminatedUnion("t", [
-  shotInput.extend({ t: z.literal("shot") }),
+  shotInput.extend({
+    t: z.literal("shot"),
+    pocket: z.number().int().min(0).max(5).optional(),
+  }),
   z.object({
     t: z.literal("place"),
     x: z.number().finite(),
@@ -451,7 +457,12 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
         .status(422)
         .json({ error: "This match has no shot record to verify." });
     try {
-      const result = await replayCpuMatch(match.opponent, match.seed, actions);
+      const result = await replayCpuMatch(
+        match.opponent,
+        match.seed,
+        actions,
+        match.rules || 0,
+      );
       verified = result.finished && result.winner === 0;
     } catch (e) {
       return res.status(422).json({ error: (e as Error).message });
@@ -884,8 +895,12 @@ function run(ref: Referee, { job, ms, resolve, reject }: Job) {
 }
 const replay = (drill: string, shots: any[], targets: number[]) =>
   referee({ drill, shots, targets }, 12000);
-const replayCpuMatch = (opponent: any, seed: number, actions: any[]) =>
-  referee({ match: { opponent, seed, actions } }, 40000);
+const replayCpuMatch = (
+  opponent: any,
+  seed: number,
+  actions: any[],
+  rules: number,
+) => referee({ match: { opponent, seed, actions, rules } }, 40000);
 const replayLucky = (shot: object) => referee({ lucky: shot }, 12000);
 app.post(
   "/practice/complete",

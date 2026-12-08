@@ -53,7 +53,7 @@ import {
 } from "./src/app/MatchOverlays";
 /** A finished paid rack, as the server settled it. */
 export type MatchResult = ResultView;
-import { groupOf } from "./src/game/progress";
+import { groupOf, RULES } from "./src/game/progress";
 import { ballColors } from "./src/render/textures";
 const C = {
   bg: "#081e30",
@@ -571,6 +571,8 @@ const FOULS: Record<string, string> = {
   "No object-ball contact": "NO CONTACT",
   "Wrong ball contacted first": "WRONG BALL FIRST",
   "No rail after contact": "NO RAIL",
+  "8 ball in the wrong pocket": "WRONG POCKET",
+  "8 ball not banked": "NOT BANKED",
 };
 const foulShort = (foul: string) =>
   foul ? FOULS[foul] || foul.toUpperCase() : "SCRATCH";
@@ -1186,13 +1188,32 @@ function Game({
                             : "RACK OVER"
                           : `${turn === 0 ? "YOUR" : `${session.opponentName.toUpperCase()}’S`} TURN`}
               </Text>
-              {!session.replaying &&
-                (session.progress.scratch ||
-                  (paidMatch && !!session.progress.foul)) && (
-                  <Text style={s.scratchLabel}>
-                    {foulShort(session.progress.foul)}
-                  </Text>
-                )}
+              {session.replaying ? null : !session.running &&
+                !session.progress.finished &&
+                !session.cpuTurn &&
+                !session.placement &&
+                session.progress.eightCall() &&
+                session.calledPocket === null ? (
+                // What blocks the shot outranks the rival's foul that gave the table away.
+                <Text style={s.scratchLabel}>CALL A POCKET FOR THE 8</Text>
+              ) : session.progress.scratch ||
+                (paidMatch && !!session.progress.foul) ? (
+                <Text style={s.scratchLabel}>
+                  {foulShort(session.progress.foul)}
+                </Text>
+              ) : (
+                !session.running &&
+                !session.progress.finished &&
+                !session.progress.foul &&
+                session.progress.uncalled.length > 0 && (
+                  <Text style={s.scratchLabel}>NOT THE CALLED POCKET</Text>
+                )
+              )}
+              {!!session.progress.rules && (
+                <Text style={s.ruleLabel}>
+                  {RULES[session.progress.rules]?.name.toUpperCase()}
+                </Text>
+              )}
               {!paidMatch && !session.running && !!session.coach && (
                 <Text
                   style={s.coachLabel}
@@ -2138,6 +2159,12 @@ const s = StyleSheet.create({
     gap: 6,
   },
   shotStatus: { color: "#b9c9d9", fontSize: 11, letterSpacing: 1.2 },
+  ruleLabel: {
+    color: "#d9b870",
+    fontSize: 9,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
   coachLabel: {
     color: "#ffd98a",
     fontSize: 10,

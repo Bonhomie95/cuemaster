@@ -58,6 +58,8 @@ export type Venue = {
   skin: number;
   entry: number;
   mood: string;
+  /** The table's tier in RULES; absent from servers before tiers (Classic). */
+  rules?: number;
 };
 // Kept apart from this file's React Native imports so the tests can load them.
 export { lockOf, coinsShort } from "./ladder";

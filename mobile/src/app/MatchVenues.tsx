@@ -11,6 +11,7 @@ import { Player, Venue, coinsShort, lockOf } from "./api";
 import { venueArt } from "./art";
 import { Press, Enter, Tap } from "./motion";
 import { online } from "../game/online";
+import { RULES } from "../game/progress";
 export type VenueMode = "online" | "friend" | "cpu" | "local";
 const MODES: { id: VenueMode; label: string; a11y: string }[] = [
   { id: "online", label: "Online", a11y: "Play a player online" },
@@ -130,6 +131,12 @@ export default function MatchVenues({
                 style={[s.art, { height: compact ? 74 : 120 }]}
                 resizeMode="cover"
               />
+              {/* The house rule, on the picture so the card keeps its height. */}
+              {!!v.rules && RULES[v.rules] && (
+                <Text style={s.ruleTag}>
+                  {RULES[v.rules].name.toUpperCase()}
+                </Text>
+              )}
               <Text style={s.name}>{v.name}</Text>
               <Text style={s.copy}>{v.subtitle}</Text>
               {/* The prize is the number that matters; the entry comes off when the rack
@@ -180,6 +187,20 @@ export default function MatchVenues({
 }
 const s = StyleSheet.create({
   root: { flex: 1, minHeight: 0, paddingVertical: 12 },
+  ruleTag: {
+    position: "absolute",
+    top: 18,
+    left: 18,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: "#0b1a2ad9",
+    color: "#ffd05b",
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1,
+  },
   head: {
     flexDirection: "row",
     justifyContent: "space-between",

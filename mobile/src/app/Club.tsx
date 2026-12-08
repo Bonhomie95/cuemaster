@@ -89,6 +89,7 @@ import PhonePreview from "./PhonePreview";
 import Lobby, { IconButton } from "./Lobby";
 import TableGame, { MatchResult } from "../../TableGame";
 import { session, seededRandom } from "../game/session";
+import { RULES_KNOWN } from "../game/progress";
 import type { LeaderReplay } from "./api";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 /** The least time the entry screen shows, so its art registers before the club opens. */
@@ -133,6 +134,8 @@ type Launch = {
   venue?: Venue;
   /** The rival's dice for a house match; the referee replays the rack from the same seed. */
   seed?: number;
+  /** The match's rules tier, as the server recorded it. */
+  rules?: number;
 };
 /** Where an open house or pass-and-play rack keeps its shot record on this phone. */
 const rackKey = (matchId: string) => "localMatch." + matchId;
@@ -297,6 +300,7 @@ function ClubBody() {
   }, [boot]);
   const practiceOffline = () => {
     session.skin = 0;
+    session.rules = 0;
     session.reset("break");
     setOffline(true);
   };
@@ -615,6 +619,7 @@ function ClubBody() {
     session.rng = l.seed === undefined ? Math.random : seededRandom(l.seed);
     session.cueIds = [player?.selectedCue || "club", "club"];
     session.skin = v.skin;
+    session.rules = l.rules || 0;
     session.reset(l.drill);
     if (l.kind === "local" && l.matchId) {
       // Every action goes to the phone's storage, so an open rack can be rebuilt after the app
@@ -650,6 +655,7 @@ function ClubBody() {
         venueId: v.id,
         requestId: entryRequest.current.id,
         mode,
+        rules: RULES_KNOWN,
       });
       setPlayer(result.player);
       entryRequest.current = null;
@@ -661,6 +667,7 @@ function ClubBody() {
           venue: v,
           opponent: result.match.opponent,
           seed: result.match.seed,
+          rules: result.match.rules,
         },
         v,
       );
@@ -678,6 +685,7 @@ function ClubBody() {
           venue: v,
           opponent: m.opponent || undefined,
           seed: m.seed,
+          rules: m.rules,
         },
         v,
         true,

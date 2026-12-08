@@ -19,7 +19,7 @@ export async function me(token: string) {
   return r.json();
 }
 /** A socket with an inbox, so a test can wait for the next message of a given type. */
-export async function connect(token: string) {
+export async function connect(token: string, hello: object = {}) {
   const ws = new WebSocket(base.replace(/^http/, "ws") + "/live");
   const inbox: any[] = [];
   const waiting: { type: string; resolve: (m: any) => void }[] = [];
@@ -51,7 +51,7 @@ export async function connect(token: string) {
     });
   };
   const send = (m: any) => ws.send(JSON.stringify(m));
-  send({ t: "hello", token });
+  send({ t: "hello", token, ...hello });
   await next("welcome");
   return { ws, send, next };
 }

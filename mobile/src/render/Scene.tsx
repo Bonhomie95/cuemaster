@@ -13,7 +13,7 @@ import * as T from "three";
 import meshData from "../../assets/models/table-mesh.json";
 import { session, skins } from "../game/session";
 import { groupOf } from "../game/progress";
-import { R, H, W, LUCKY } from "../physics/engine";
+import { R, H, W, LUCKY, pocketIndex } from "../physics/engine";
 import { pockets, opening, lip } from "./pockets";
 import {
   luckyColors,
@@ -493,6 +493,68 @@ function GhostBall() {
         depthWrite={false}
       />
     </mesh>
+  );
+}
+/**
+ * Past Classic, a ring round every pocket a shot can be called to; the called one glows gold
+ * (the rival's too, once their shot is struck). Tapping a pocket calls it.
+ */
+function PocketCalls() {
+  const rings = useRef<(T.Mesh | null)[]>([]);
+  useFrame(({ clock }) => {
+    const p = session.progress,
+      mine = !session.running && !session.cpuTurn && !session.replaying,
+      called = session.running ? p.called : session.calledPocket,
+      open =
+        !!p.rules &&
+        !p.finished &&
+        !session.isBreakShot &&
+        (session.running || p.rules >= 2 || p.eightCall());
+    pockets.forEach((q, k) => {
+      const m = rings.current[k];
+      if (!m) return;
+      const on = pocketIndex(q.x, q.z) === called,
+        mat = m.material as T.MeshBasicMaterial;
+      m.visible = open && (on || mine);
+      mat.color.set(on ? "#ffd05b" : "#ffffff");
+      mat.opacity = on ? 0.8 + 0.2 * Math.sin(clock.elapsedTime * 5) : 0.3;
+    });
+  });
+  return (
+    <group>
+      {pockets.map((q, k) => (
+        <React.Fragment key={k}>
+          <mesh
+            ref={(m) => {
+              rings.current[k] = m;
+            }}
+            position={[q.x, 0.075, q.z]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            renderOrder={6}
+            visible={false}
+          >
+            <ringGeometry args={[q.r + 0.006, q.r + 0.02, 40]} />
+            <meshBasicMaterial
+              transparent
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+          {/* The tap target, wider than the ring; it lets taps through when no call is open. */}
+          <mesh
+            position={[q.x, 0.076, q.z]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            onPointerDown={(e) => {
+              if (session.callPocket(pocketIndex(q.x, q.z)))
+                e.stopPropagation();
+            }}
+          >
+            <circleGeometry args={[q.r + 0.05, 24]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+        </React.Fragment>
+      ))}
+    </group>
   );
 }
 /** A scratched cue ball "in hand", drawn at the head spot so the table never looks empty. */
@@ -1061,6 +1123,7 @@ export function Scene({
       <Balls />
       <GhostBall />
       <InHandBall />
+      <PocketCalls />
       <Aim />
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}

@@ -12,6 +12,7 @@ import { venues, venueLock, levelOf } from "./catalog";
 import { crateAwardStage, publicCrate } from "./rewards";
 import { ensureHouse, pickHouse, houseTurn, HOUSE, between } from "./house";
 import { formSkill, type CpuStyle } from "../../mobile/src/game/cpu";
+import { RULES_KNOWN } from "../../mobile/src/game/progress";
 import { piggyDeposit } from "./store";
 
 /**
@@ -111,6 +112,8 @@ type Conn = {
   matchId?: string;
   alive: boolean;
   lastEmote: number;
+  /** The highest rules tier the app said it plays; apps from before tiers say nothing (0). */
+  rules: number;
 };
 /** The house's side of a table: its strength, its style and the timers that pace it. */
 type HouseSeat = {
@@ -149,7 +152,12 @@ const shot = z.object({
   top: z.number().min(-1).max(1),
 });
 const action = z.discriminatedUnion("t", [
-  shot.extend({ t: z.literal("shot") }).strict(),
+  shot
+    .extend({
+      t: z.literal("shot"),
+      pocket: z.number().int().min(0).max(5).optional(),
+    })
+    .strict(),
   z
     .object({
       t: z.literal("place"),
@@ -165,7 +173,11 @@ const action = z.discriminatedUnion("t", [
     .strict(),
 ]);
 const message = z.discriminatedUnion("t", [
-  z.object({ t: z.literal("hello"), token: z.string().min(10).max(300) }),
+  z.object({
+    t: z.literal("hello"),
+    token: z.string().min(10).max(300),
+    rules: z.number().int().min(0).max(99).optional(),
+  }),
   z.object({ t: z.literal("queue"), venueId: z.string().max(40) }),
   z.object({ t: z.literal("cancel") }),
   z.object({ t: z.literal("room"), venueId: z.string().max(40) }),
@@ -481,6 +493,11 @@ export function installLive(
     s.matchRules = true;
     s.now = () => 0;
     s.cueIds = [first.cue, second.cue];
+    // The venue's rules, as far as both phones know them (the house knows them all).
+    s.rules = Math.min(
+      venue.rules,
+      ...[a, b].map((x) => (x.house ? RULES_KNOWN : x.conn?.rules || 0)),
+    );
     s.reset("break");
     const m: Match = {
       id: randomUUID(),
@@ -511,6 +528,7 @@ export function installLive(
       players: m.seats.map((x) => x.profile.id),
       private: isPrivate,
       house: m.seats.some((x) => !!x.house),
+      rules: s.rules,
       status: "active",
       startedAt: new Date(),
     });
@@ -531,6 +549,7 @@ export function installLive(
       private: m.private,
       cues: m.seats.map((x) => x.cue),
       opponent: m.seats[1 - seat].profile,
+      rules: m.s.rules,
       introMs: resume ? 0 : INTRO_MS,
       turnMs: turnSeconds(m) * 1000,
       ...(resume ? { seq: m.seq, state: m.s.tableState() } : {}),
@@ -806,6 +825,7 @@ export function installLive(
         form: u.form || [],
         alive: true,
         lastEmote: 0,
+        rules: m.rules || 0,
       };
       conns.set(u._id, c);
       send(c, {

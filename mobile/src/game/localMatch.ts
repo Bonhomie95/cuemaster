@@ -11,11 +11,15 @@ export function localWinner(p: Progress): number | null {
     : 1 - p.turn;
 }
 
+const EIGHT_FOULS: Record<string, string> = {
+  "8 ball in the wrong pocket": "put the 8 in the wrong pocket",
+  "8 ball not banked": "sank the 8 without a bank",
+};
 /** Why a rack ended on the 8, from player 0's side (the phone's own player). Empty otherwise. */
 export function eightBallNote(p: Progress, opponent: string): string {
   if (!p.finished || !p.returned.includes(8)) return "";
   const who = p.turn === 0 ? "You" : opponent;
   if (!p.foul && !p.scratch && p.groupClearBeforeShot)
     return `${who} sank the 8.`;
-  return `${who} ${p.scratch ? "scratched on the 8" : p.foul ? "fouled on the 8" : "potted the 8 too early"}.`;
+  return `${who} ${p.scratch ? "scratched on the 8" : p.foul ? (EIGHT_FOULS[p.foul] ?? "fouled on the 8") : "potted the 8 too early"}.`;
 }

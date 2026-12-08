@@ -59,33 +59,57 @@ export type Event = {
   b?: number;
   speed: number;
   time: number;
+  /** Pocket events: which pocket (see `pocketIndex`). Rail events: which cushion, -1 a jaw. */
+  at?: number;
 };
+/**
+ * Pockets in one order everywhere: top-left, top middle, top-right, bottom-left, bottom middle,
+ * bottom-right (top is −z). Cushions: 0 top, 1 bottom, 2 left (−x), 3 right (+x).
+ */
+export const pocketIndex = (x: number, z: number) =>
+  (z > 0 ? 3 : 0) + (Math.abs(x) < P.sideHalf ? 1 : x < 0 ? 0 : 2);
+/** The cushions that form a pocket's own mouth: a ball run along them is not a bank. */
+export const pocketCushions = (pocket: number) =>
+  pocket % 3 === 1
+    ? [pocket < 3 ? 0 : 1]
+    : [pocket < 3 ? 0 : 1, pocket % 3 === 0 ? 2 : 3];
 export type Segment = {
   ax: number;
   az: number;
   bx: number;
   bz: number;
   jaw: boolean;
+  cushion: number;
 };
 export const rails: Segment[] = [];
-function seg(ax: number, az: number, bx: number, bz: number, jaw = false) {
-  rails.push({ ax, az, bx, bz, jaw });
+function seg(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  cushion: number,
+  jaw = false,
+) {
+  rails.push({ ax, az, bx, bz, jaw, cushion });
 }
 for (const s of [-1, 1]) {
+  const long = s < 0 ? 0 : 1,
+    short = s < 0 ? 2 : 3;
   for (const side of [-1, 1]) {
     const a = side * P.sideHalf,
       b = side * (H - P.cornerCut);
-    seg(a, s * W, b, s * W);
-    seg(a, s * W, side * (P.sideHalf - 0.5 * R), s * (W + 1.9 * R), true);
-    seg(b, s * W, side * (H - 0.79 * R), s * (W + 1.45 * R), true);
+    seg(a, s * W, b, s * W, long);
+    seg(a, s * W, side * (P.sideHalf - 0.5 * R), s * (W + 1.9 * R), long, true);
+    seg(b, s * W, side * (H - 0.79 * R), s * (W + 1.45 * R), long, true);
   }
-  seg(s * H, -W + P.cornerCut, s * H, W - P.cornerCut);
+  seg(s * H, -W + P.cornerCut, s * H, W - P.cornerCut, short);
   for (const t of [-1, 1])
     seg(
       s * H,
       t * (W - P.cornerCut),
       s * (H + 1.45 * R),
       t * (W - 0.79 * R),
+      short,
       true,
     );
 }
@@ -240,8 +264,8 @@ export class World {
   get active() {
     return this.balls.some(moving);
   }
-  emit(type: Event["type"], a: number, speed: number, b?: number) {
-    this.events.push({ type, a, b, speed, time: this.time });
+  emit(type: Event["type"], a: number, speed: number, b?: number, at?: number) {
+    this.events.push({ type, a, b, speed, time: this.time, at });
   }
   strike(angle: number, power: number, side = 0, top = 0) {
     const b = this.balls.find((b) => b.id === 0);
@@ -434,7 +458,8 @@ export class World {
         b.wx += (2.5 * (js * tx - jt * NOSE_SIN * nx)) / R;
         b.wz += (2.5 * (js * tz - jt * NOSE_SIN * nz)) / R;
       }
-      if (Math.abs(vn) > 0.015) this.emit("rail", b.id, -vn);
+      if (Math.abs(vn) > 0.015)
+        this.emit("rail", b.id, -vn, undefined, s.jaw ? -1 : s.cushion);
     }
   }
   capture(b: Ball) {
@@ -448,7 +473,13 @@ export class World {
     if (side || corner) {
       b.pocketed = true;
       b.drop = 0;
-      this.emit("pocket", b.id, Math.hypot(b.vx, b.vz));
+      this.emit(
+        "pocket",
+        b.id,
+        Math.hypot(b.vx, b.vz),
+        undefined,
+        pocketIndex(b.x, b.z),
+      );
       b.vx = b.vz = b.wx = b.wy = b.wz = 0;
     }
   }

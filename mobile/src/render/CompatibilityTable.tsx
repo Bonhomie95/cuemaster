@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, StyleSheet, Text, View } from "react-native";
 import { session, skins } from "../game/session";
-import { H, W, R, LUCKY } from "../physics/engine";
+import { H, W, R, LUCKY, pocketIndex } from "../physics/engine";
 import { ballColors, luckyColors } from "./textures";
 import { aimGuide } from "./aimGuide";
 import { pockets, lip } from "./pockets";
@@ -10,7 +10,7 @@ import { pockets, lip } from "./pockets";
 export default function CompatibilityTable() {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [, paint] = useState(0);
-  const drag = useRef({ x: 0, y: 0, placing: false });
+  const drag = useRef({ x: 0, y: 0, placing: false, calling: false });
   const scaleRef = useRef(1);
   useEffect(() => {
     let frame = 0;
@@ -45,6 +45,16 @@ export default function CompatibilityTable() {
         onMoveShouldSetPanResponder: canAim,
         onPanResponderGrant: (event) => {
           const { locationX: x, locationY: y } = event.nativeEvent;
+          // A touch on a pocket calls it, where the table's rules ask for calls.
+          const wx = x / scaleRef.current - H,
+            wz = y / scaleRef.current - W,
+            pocket = pockets.find(
+              (p) => Math.hypot(p.x - wx, p.z - wz) < p.r + 0.05,
+            );
+          if (pocket && session.callPocket(pocketIndex(pocket.x, pocket.z))) {
+            drag.current = { x, y, placing: false, calling: true };
+            return;
+          }
           const cue = session.world.balls.find((b) => b.id === 0);
           if (
             cue &&
@@ -56,11 +66,13 @@ export default function CompatibilityTable() {
               R * 2.5
           )
             session.pickUpCue();
-          drag.current = { x, y, placing: session.placement };
+          drag.current = { x, y, placing: session.placement, calling: false };
           interact(x, y);
         },
-        onPanResponderMove: (_event, gesture) =>
-          interact(drag.current.x + gesture.dx, drag.current.y + gesture.dy),
+        onPanResponderMove: (_event, gesture) => {
+          if (!drag.current.calling)
+            interact(drag.current.x + gesture.dx, drag.current.y + gesture.dy);
+        },
         onPanResponderRelease: () => {
           const cue = session.world.balls.find((b) => b.id === 0);
           if (
@@ -93,6 +105,14 @@ export default function CompatibilityTable() {
   const cue = session.world.balls.find((b) => b.id === 0);
   const guide = cue && canAim() && !cue.pocketed && !session.placement;
   const ghost = session.ghost?.world.balls.find((b) => b.id === 0);
+  const rules = session.progress,
+    called = session.running ? rules.called : session.calledPocket,
+    calling =
+      !!rules.rules &&
+      !rules.finished &&
+      !session.isBreakShot &&
+      (session.running || rules.rules >= 2 || rules.eightCall()),
+    mine = !session.running && !session.cpuTurn;
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -180,6 +200,26 @@ export default function CompatibilityTable() {
                   />
                 );
               })}
+              {calling &&
+                pockets.map((p, i) => {
+                  const on = pocketIndex(p.x, p.z) === called,
+                    d = 2 * (p.r + 0.02) * scale;
+                  return on || mine ? (
+                    <View
+                      key={`call${i}`}
+                      style={{
+                        position: "absolute",
+                        left: (p.x + H) * scale - d / 2,
+                        top: (p.z + W) * scale - d / 2,
+                        width: d,
+                        height: d,
+                        borderRadius: d / 2,
+                        borderWidth: on ? 3 : 1.5,
+                        borderColor: on ? "#ffd05b" : "#ffffff55",
+                      }}
+                    />
+                  ) : null;
+                })}
               {guide && (
                 <View
                   style={{

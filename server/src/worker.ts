@@ -8,7 +8,12 @@ parentPort!.on("message", (job) => {
       result: job.lucky
         ? replayLucky(job.lucky)
         : job.match
-          ? replayMatch(job.match.opponent, job.match.seed, job.match.actions)
+          ? replayMatch(
+              job.match.opponent,
+              job.match.seed,
+              job.match.actions,
+              job.match.rules || 0,
+            )
           : verifyReplay(job.drill, job.shots, job.targets),
     });
   } catch (e) {

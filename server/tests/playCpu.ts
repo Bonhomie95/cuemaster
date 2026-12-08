@@ -6,10 +6,11 @@ import { randomUUID } from "node:crypto";
  * Play a whole CPU match the way a device would: the player is driven by the planner at
  * near-perfect skill, the rival by the match seed. Returns the action record a client sends.
  */
-export function playCpuMatch(opponent: any, seed: number) {
+export function playCpuMatch(opponent: any, seed: number, rules = 0) {
   const s = new Session();
   s.cpu = opponent;
   s.matchRules = true;
+  s.rules = rules;
   s.rng = seededRandom(seed);
   s.now = () => 0;
   s.reset("break");

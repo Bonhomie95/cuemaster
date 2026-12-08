@@ -1,4 +1,4 @@
-import { Ball, H, W, R, World } from "../physics/engine";
+import { Ball, H, W, R, P, World, pocketCushions } from "../physics/engine";
 import { Progress } from "./progress";
 
 export type CpuStyle = "safe" | "power" | "spin" | "steady";
@@ -93,6 +93,8 @@ export type CpuShot = {
   power: number;
   side: number;
   top: number;
+  /** The pocket called, on tables past Classic (same order as `pockets`). */
+  pocket?: number;
 };
 const pockets = [
   [-H, -W],
@@ -148,9 +150,20 @@ export function planCpuShot(
         balls.map((b) => b.id),
       ),
   );
-  const candidates: { angle: number; power: number; score: number }[] = [];
+  const candidates: {
+    angle: number;
+    power: number;
+    score: number;
+    pocket: number;
+  }[] = [];
+  // Past Classic: the 8 goes only to the last pocket at tier 3, and only off a cushion at 4.
+  const rules = progress.rules,
+    last = rules === 3 ? progress.lastPocket() : null;
   for (const b of legal)
-    for (const [px, pz] of pockets) {
+    for (let i = 0; i < pockets.length; i++) {
+      if (b.id === 8 && (rules === 4 || (last !== null && i !== last)))
+        continue;
+      const [px, pz] = pockets[i];
       const d = Math.hypot(px - b.x, pz - b.z),
         ux = (px - b.x) / d,
         uz = (pz - b.z) / d;
@@ -177,8 +190,13 @@ export function planCpuShot(
         power,
         // Safe players weight distance heavily and take the short ball; the rest prefer the cut.
         score: cut * 3 - travel * (style === "safe" ? 2 : 1) - d * 0.5,
+        pocket: i,
       });
     }
+  const eight = legal.find((b) => b.id === 8);
+  // Banks: the only way to pot the 8 at Bank the 8, a second way into the last pocket at 3.
+  if (eight && (rules === 4 || (rules === 3 && last !== null)))
+    candidates.push(...banks(balls, cue, eight, last));
   candidates.sort((a, b) => b.score - a.score);
   // Only stronger rivals consider the best options; lower skill has more aim/power variation.
   const best =
@@ -188,20 +206,42 @@ export function planCpuShot(
         Math.floor(random() * (1 - skill) * Math.min(4, candidates.length)),
       )
     ];
-  let angle = best?.angle;
+  let angle: number | undefined = best?.angle,
+    pocket: number | undefined = best?.pocket,
+    power: number | undefined = best?.power;
   if (angle === undefined) {
     const target =
       legal.find((b) => clearPath(balls, cue.x, cue.z, b.x, b.z, [0, b.id])) ||
       legal[0];
-    angle = target ? Math.atan2(target.z - cue.z, target.x - cue.x) : 0;
+    // Past Classic a full hit on the 8 drops it uncalled too often: touch it to a cushion instead.
+    const safe =
+      rules && target?.id === 8 ? eightSafety(balls, cue, target) : null;
+    angle = safe
+      ? safe.angle
+      : target
+        ? Math.atan2(target.z - cue.z, target.x - cue.x)
+        : 0;
+    power = safe?.power;
+    // A safety still names a pocket, so the 8 is never left uncalled.
+    if (rules && target)
+      pocket =
+        target.id === 8 && last !== null
+          ? last
+          : pockets
+              .map(([px, pz], i) => ({
+                i,
+                d: Math.hypot(px - target.x, pz - target.z),
+              }))
+              .sort((a, b) => a.d - b.d)[0].i;
   }
   return {
+    ...(rules && pocket !== undefined ? { pocket } : {}),
     angle: angle + (random() - 0.5) * (0.003 + (1 - skill) ** 2 * 0.11),
     power: Math.max(
       0.1,
       Math.min(
         0.65,
-        (best?.power || 0.32) *
+        (power || 0.32) *
           (style === "power" ? 1.25 : style === "safe" ? 0.9 : 1) *
           (1 + (random() - 0.5) * (1 - skill) * 0.5),
       ),
@@ -211,6 +251,164 @@ export function planCpuShot(
     // not whether the object ball drops, so their potting is unchanged.
     top: style === "spin" ? (random() < 0.5 ? 0.35 : -0.35) : 0,
   };
+}
+/**
+ * How far the planner pushes the mirrored pocket out. Not the cushion's restitution (0.80 to
+ * 0.87 in the engine): the bounce also loses the 8's roll. Calibrated on the engine, cue ball
+ * and 8 alone with a perfect stroke: 0.68 drops about 22% of banks, 0.84 drops 5%.
+ */
+const BANK_E = 0.68;
+/**
+ * One-cushion banks of the 8 at Bank the 8: aim the 8 at the pocket mirrored across a cushion,
+ * pushed out by 1/e because the cushion takes speed off the bounce. Never off the pocket's own
+ * cushions, which is a rail run and not a bank.
+ */
+function banks(balls: Ball[], cue: Ball, eight: Ball, only: number | null) {
+  const found: {
+    angle: number;
+    power: number;
+    score: number;
+    pocket: number;
+  }[] = [];
+  const X = H - R,
+    Z = W - R;
+  for (let i = 0; i < pockets.length; i++) {
+    if (only !== null && i !== only) continue;
+    const [px, pz] = pockets[i];
+    for (let c = 0; c < 4; c++) {
+      if (pocketCushions(i).includes(c)) continue;
+      // The cushion line the ball's centre meets, and the pocket mirrored beyond it.
+      const alongZ = c < 2,
+        line = c === 0 ? -Z : c === 1 ? Z : c === 2 ? -X : X,
+        out = Math.sign(line),
+        tx = alongZ ? px : line + out * (Math.abs(px - line) / BANK_E),
+        tz = alongZ ? line + out * (Math.abs(pz - line) / BANK_E) : pz;
+      const dx = tx - eight.x,
+        dz = tz - eight.z,
+        len = Math.hypot(dx, dz),
+        ux = dx / len,
+        uz = dz / len,
+        toward = alongZ ? uz * out : ux * out;
+      if (toward <= 0.05) continue;
+      const t = (alongZ ? line - eight.z : line - eight.x) / (alongZ ? uz : ux),
+        cx = eight.x + ux * t,
+        cz = eight.z + uz * t;
+      // The bounce must land on open cushion, clear of the corner and side pocket mouths.
+      if (
+        alongZ
+          ? Math.abs(cx) > H - 2.5 * R || Math.abs(cx) < P.sideHalf + 1.5 * R
+          : Math.abs(cz) > W - 2.5 * R
+      )
+        continue;
+      const gx = eight.x - 2 * R * ux,
+        gz = eight.z - 2 * R * uz;
+      if (Math.abs(gx) > H - R || Math.abs(gz) > W - R) continue;
+      const travel = Math.hypot(gx - cue.x, gz - cue.z),
+        cut = ((gx - cue.x) * ux + (gz - cue.z) * uz) / travel;
+      if (
+        cut < 0.3 ||
+        !clearPath(balls, cue.x, cue.z, gx, gz, [0, 8]) ||
+        !clearPath(balls, eight.x, eight.z, cx, cz, [0, 8]) ||
+        !clearPath(balls, cx, cz, px, pz, [0, 8])
+      )
+        continue;
+      const d = t + Math.hypot(px - cx, pz - cz),
+        velocity = Math.sqrt(2 * 0.012 * 9.81 * (d + 0.3)) / 0.7 / cut / BANK_E,
+        v = Math.sqrt(velocity * velocity + 2 * 0.012 * 9.81 * travel) / 0.71;
+      found.push({
+        angle: Math.atan2(gz - cue.z, gx - cue.x),
+        power: Math.max(
+          0.15,
+          Math.min(0.62, ((v - 0.18) / 10.82) ** (1 / 1.45)),
+        ),
+        score: cut * 3 - travel - d * 0.5,
+        pocket: i,
+      });
+    }
+  }
+  return found;
+}
+/** Cue speed (as a power) that brings the cue ball `travel` metres and moves the object `push`. */
+function gentle(travel: number, push: number, cut = 1) {
+  const velocity = Math.sqrt(2 * 0.012 * 9.81 * push) / 0.7 / cut,
+    v = Math.sqrt(velocity * velocity + 2 * 0.012 * 9.81 * travel) / 0.71;
+  return Math.max(0.08, Math.min(0.4, ((v - 0.18) / 10.82) ** (1 / 1.45)));
+}
+/**
+ * No pot or bank on the 8. Past Classic an 8 that drops uncalled loses the rack, so: send it
+ * softly to a cushion well away from every pocket; failing that, nudge it away from the pocket
+ * it sits by; failing that, roll the cue ball into a cushion and give up ball in hand instead.
+ */
+function eightSafety(balls: Ball[], cue: Ball, eight: Ball) {
+  let pick: { angle: number; power: number; score: number } | null = null,
+    nudge: { angle: number; power: number; score: number } | null = null;
+  const [nx, nz] = pockets.reduce((a, p) =>
+      Math.hypot(p[0] - eight.x, p[1] - eight.z) <
+      Math.hypot(a[0] - eight.x, a[1] - eight.z)
+        ? p
+        : a,
+    ),
+    nd = Math.hypot(eight.x - nx, eight.z - nz);
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * 2 * Math.PI,
+      ux = Math.cos(a),
+      uz = Math.sin(a),
+      gx = eight.x - 2 * R * ux,
+      gz = eight.z - 2 * R * uz;
+    if (Math.abs(gx) > H - R || Math.abs(gz) > W - R) continue;
+    const travel = Math.hypot(gx - cue.x, gz - cue.z),
+      cut = ((gx - cue.x) * ux + (gz - cue.z) * uz) / travel;
+    if (cut < 0.25 || !clearPath(balls, cue.x, cue.z, gx, gz, [0, 8])) continue;
+    const reach = Math.min(
+        ux > 0 ? (H - R - eight.x) / ux : ux < 0 ? (-H + R - eight.x) / ux : 9,
+        uz > 0 ? (W - R - eight.z) / uz : uz < 0 ? (-W + R - eight.z) / uz : 9,
+      ),
+      hx = eight.x + ux * reach,
+      hz = eight.z + uz * reach,
+      score = cut - reach - travel * 0.5;
+    if (
+      cut >= 0.4 &&
+      !pockets.some(([px, pz]) => Math.hypot(px - hx, pz - hz) < 6 * R) &&
+      clearPath(balls, eight.x, eight.z, hx, hz, [0, 8])
+    ) {
+      if (!pick || score > pick.score)
+        pick = {
+          angle: Math.atan2(gz - cue.z, gx - cue.x),
+          power: gentle(travel, reach + 0.15, cut),
+          score,
+        };
+      continue;
+    }
+    const away = (ux * (eight.x - nx) + uz * (eight.z - nz)) / nd;
+    if (away > 0.5 && (!nudge || away > nudge.score))
+      nudge = {
+        angle: Math.atan2(gz - cue.z, gx - cue.x),
+        power: gentle(travel, 0.08, cut),
+        score: away,
+      };
+  }
+  if (pick || nudge) return pick || nudge;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * 2 * Math.PI,
+      ux = Math.cos(a),
+      uz = Math.sin(a),
+      reach = Math.min(
+        ux > 0 ? (H - R - cue.x) / ux : ux < 0 ? (-H + R - cue.x) / ux : 9,
+        uz > 0 ? (W - R - cue.z) / uz : uz < 0 ? (-W + R - cue.z) / uz : 9,
+      );
+    if (
+      clearPath(
+        balls,
+        cue.x,
+        cue.z,
+        cue.x + ux * reach,
+        cue.z + uz * reach,
+        [0],
+      )
+    )
+      return { angle: a, power: gentle(reach + 0.05, 0), score: 0 };
+  }
+  return null;
 }
 export function cpuPlacement(
   balls: Ball[],

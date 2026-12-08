@@ -27,7 +27,7 @@ export type RemoteOpponent = {
 };
 /** Everything the player decided in a match; the server replays these with the same CPU seed. */
 export type Action =
-  | ({ t: "shot" } & Shot)
+  | ({ t: "shot"; pocket?: number } & Shot)
   | { t: "place"; x: number; z: number }
   | {
       t: "break";
@@ -378,6 +378,9 @@ export class Session {
     p.returned = [...state.progress.returned];
     p.shotPots = [...state.progress.shotPots];
     p.rails = [...state.progress.rails];
+    p.pocketOf = { ...(state.progress.pocketOf || {}) };
+    p.eightRails = [...(state.progress.eightRails || [])];
+    p.uncalled = [...(state.progress.uncalled || [])];
     if (mirror) {
       p.turn = 1 - p.turn;
       p.breakShooter = 1 - p.breakShooter;
@@ -536,6 +539,7 @@ export class Session {
     return cueById(this.cueIds[this.progress.turn]);
   }
   resetTurnClock() {
+    this.pocket = null;
     this.turnDeadline = 0;
     this.secondsLeft = this.activeCue.seconds;
     this.turnSerial++;
@@ -573,6 +577,10 @@ export class Session {
     }
   }
   matchRules = false;
+  /** The table's tier in RULES, fixed by the server for the match; each rack starts with it. */
+  rules = 0;
+  /** A pocket named for the next shot (a tap, the computer's plan, a recorded shot), or null. */
+  pocket: number | null = null;
   headStringPlacement = false;
   /** The player to shoot has ball in hand: the cue ball can be picked up again until the shot. */
   inHand = false;
@@ -649,6 +657,7 @@ export class Session {
     this.contact = null;
     this.progress = new Progress();
     this.progress.strict = this.matchRules;
+    this.progress.rules = this.matchRules ? this.rules : 0;
     this.headStringPlacement = false;
     this.savedProgress = null;
     this.world = new World(drill(name));
@@ -722,6 +731,7 @@ export class Session {
         ball(8, x, 0),
       );
       this.progress.returned = this.progress.returned.filter((id) => id !== 8);
+      delete this.progress.pocketOf[8];
       this.progress.shotPots = this.progress.shotPots.filter((id) => id !== 8);
       this.potted = this.progress.returned.length;
     }
@@ -767,6 +777,67 @@ export class Session {
     }
     const pick = clear || best;
     if (pick) this.angle = pick.a;
+  }
+  get isBreakShot() {
+    return this.drill === "break" && this.shots === 0;
+  }
+  /**
+   * The pocket the next shot is called for, or null where the table needs none. At Last pocket
+   * the 8's is fixed; otherwise the player's pick, else where the aim line sends the object ball.
+   */
+  get calledPocket(): number | null {
+    const p = this.progress;
+    if (!p.rules || this.isBreakShot || p.finished) return null;
+    const eight = p.eightCall();
+    if (p.rules === 1 && !eight) return null;
+    if (p.rules === 3 && eight) {
+      const last = p.lastPocket();
+      if (last !== null) return last;
+    }
+    if (this.cpuTurn)
+      return this.remote ? null : (this.cpuPlan?.pocket ?? this.pocket);
+    return this.pocket ?? this.autoPocket();
+  }
+  /** The pocket the aim line sends the object ball into, to within about 14°, or null. */
+  autoPocket(): number | null {
+    const cue = this.world.balls.find((b) => b.id === 0);
+    const { distance, hit } = aimGuide(this.world.balls, this.angle);
+    if (!cue || cue.pocketed || !hit) return null;
+    const gx = cue.x + Math.cos(this.angle) * distance,
+      gz = cue.z + Math.sin(this.angle) * distance,
+      travel = Math.atan2(hit.z - gz, hit.x - gx);
+    let best: number | null = null,
+      err = 0.25;
+    for (let i = 0; i < pocketNames.length; i++) {
+      const [px, pz] = pocketNames[i],
+        e = Math.abs(wrap(Math.atan2(pz - hit.z, px - hit.x) - travel));
+      if (e < err) {
+        err = e;
+        best = i;
+      }
+    }
+    return best;
+  }
+  /** Name the pocket for the next shot; naming it again goes back to following the aim. */
+  callPocket(i: number) {
+    const p = this.progress;
+    if (
+      !p.rules ||
+      this.running ||
+      this.cpuTurn ||
+      p.finished ||
+      this.isBreakShot ||
+      (p.rules === 1 && !p.eightCall())
+    )
+      return false;
+    if (p.rules === 3 && p.eightCall() && p.lastPocket() !== null) {
+      this.message = "The 8 goes in your last pocket.";
+      this.notify();
+      return false;
+    }
+    this.pocket = this.pocket === i ? null : i;
+    this.notify();
+    return true;
   }
   /**
    * Where a cue ball in hand is drawn until the player places it: the head spot, or the nearest
@@ -828,7 +899,11 @@ export class Session {
     this.notify();
     return true;
   }
-  shoot() {
+  /**
+   * Play the shot as aimed. `call` is a recorded shot's pocket; left out, the call is the
+   * player's (see calledPocket), and a human may not play the 8 without one.
+   */
+  shoot(call?: number | null) {
     if (
       this.running ||
       this.placement ||
@@ -838,9 +913,26 @@ export class Session {
       return;
     this.updateClock();
     if (this.placement) return;
+    const pocket = !this.progress.rules
+      ? null
+      : call !== undefined
+        ? call
+        : this.calledPocket;
+    if (
+      call === undefined &&
+      pocket === null &&
+      !this.cpuTurn &&
+      !this.isBreakShot &&
+      this.progress.eightCall()
+    ) {
+      this.message = "Call a pocket for the 8.";
+      this.notify();
+      return;
+    }
     const state = this.world.balls.map((b) => ({ ...b }));
     if (this.world.strike(this.angle, this.power, this.side, this.top)) {
       this.inHand = this.inHandLine = false;
+      this.pocket = null;
       this.savedProgress = this.progress.copy();
       this.savedShots = this.shots;
       this.savedReplay = this.replayShots.map((s) => ({ ...s }));
@@ -857,6 +949,7 @@ export class Session {
           power: this.power,
           side: this.side,
           top: this.top,
+          ...(pocket !== null ? { pocket } : {}),
         });
       this.coach = null;
       this.contact = null;
@@ -868,7 +961,7 @@ export class Session {
           ghostShot.side,
           ghostShot.top,
         );
-      this.progress.begin();
+      this.progress.begin(pocket);
       this.shotStartTime = this.world.time;
       this.saved = state;
       this.lastShot = {
@@ -1069,7 +1162,7 @@ export class Session {
           this.contact = { id: o.id, x: o.x, z: o.z, vx: o.vx, vz: o.vz };
         }
         if (e.type === "pocket") {
-          this.progress.pocket(e.a);
+          this.progress.pocket(e.a, e.at);
           if (e.a !== 0) {
             this.potted++;
             this.message = `${e.a} ball pocketed. Beautifully played.`;
@@ -1115,7 +1208,9 @@ export class Session {
           ? "Tap the cloth to place the cue ball."
           : this.potted === this.world.balls.length - 1
             ? "Table cleared. A fine finish."
-            : "Your table. Your next shot.";
+            : this.progress.uncalled.length && this.progress.turn !== shooter
+              ? "Not the called pocket. It stays down."
+              : "Your table. Your next shot.";
         // A foul on the break is ruled at once, never put to the fouled player: the 8 is
         // spotted, and a foul or an illegal break gives ball in hand behind the head string.
         if (this.progress.breakChoice && !this.legacyBreak)
@@ -1268,10 +1363,12 @@ export function replayMatch(
   opponent: CpuOpponent,
   seed: number,
   actions: Action[],
+  rules = 0,
 ) {
   const s = new Session();
   s.cpu = opponent;
   s.matchRules = true;
+  s.rules = rules;
   s.rng = seededRandom(seed);
   s.now = () => 0;
   s.reset("break");
@@ -1302,13 +1399,18 @@ export function replayMatch(
  */
 export function perform(s: Session, a: Action) {
   if (a.t === "shot") {
+    if (
+      a.pocket !== undefined &&
+      !(Number.isInteger(a.pocket) && a.pocket >= 0 && a.pocket <= 5)
+    )
+      throw new Error("A recorded shot called a pocket that does not exist.");
     Object.assign(s, {
       angle: a.angle,
       power: a.power,
       side: a.side,
       top: a.top,
     });
-    s.shoot();
+    s.shoot(a.pocket ?? null);
     if (!s.running) throw new Error("A recorded shot could not be played.");
   } else if (a.t === "place") {
     // Ball in hand lasts until the shot, so a placement may follow another one; before the
