@@ -123,7 +123,7 @@ const SUPPORT_PAGE = () => `
 <ul>
 <li><b>Lost progress after signing out as a guest.</b> Guest accounts live on one device. Connect Google or Apple in Profile to keep progress.</li>
 <li><b>A challenge reward did not arrive.</b> Rewards are verified on our server and granted once per challenge. Reopen the app while online and the balance refreshes.</li>
-<li><b>Reporting a player.</b> Profile → Leaderboard → Options for that player.</li>
+<li><b>Reporting a player.</b> More → Leaderboard → Options for that player.</li>
 <li><b>Deleting your account.</b> Profile → Delete account, or the <a href="/legal/delete-account">web request form</a>.</li>
 </ul>
 <h2>What to include</h2>

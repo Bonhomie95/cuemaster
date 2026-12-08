@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -90,6 +90,7 @@ export default function AccountCenter({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [metric, setMetric] = useState<"trophies" | "xp">("trophies");
+  const scroll = useRef<ScrollView>(null);
   const [scope, setScope] = useState<"global" | "country">("global"),
     [address, setAddress] = useState(""),
     [confirmed, setConfirmed] = useState(false),
@@ -138,6 +139,7 @@ export default function AccountCenter({
   }
   return (
     <ScrollView
+      ref={scroll}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={s.page}
     >
@@ -399,8 +401,16 @@ export default function AccountCenter({
             </Card>
           )}
           <Card>
+            {!!data.metric && <Text style={s.copy}>{data.metric}</Text>}
             {data.players.length ? (
-              data.players.map((p: any, i: number) => (
+              [
+                ...data.players,
+                // Outside the shown rows, the player's own place follows the list.
+                ...(data.me &&
+                !data.players.some((p: any) => p.id === player.id)
+                  ? [data.me]
+                  : []),
+              ].map((p: any, i: number) => (
                 <Enter key={p.id} index={i} style={s.row}>
                   <Text
                     style={[
@@ -438,6 +448,8 @@ export default function AccountCenter({
                       onPress={() => {
                         setSelected(p);
                         setDetails("");
+                        // The report card opens above the list.
+                        scroll.current?.scrollTo({ y: 0, animated: true });
                       }}
                     />
                   )}

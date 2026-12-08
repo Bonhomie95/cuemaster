@@ -163,11 +163,11 @@ test("blocking removes another player from ranking and can be undone", async () 
       (await request(a.token, `/players/${id}/block`, "POST")).status,
       200,
     );
-    assert.ok(
-      !(await request(a.token, "/leaderboard")).body.players.some(
-        (p: any) => p.id === id,
-      ),
-    );
+    const board = (await request(a.token, "/leaderboard")).body;
+    assert.ok(!board.players.some((p: any) => p.id === id));
+    // A player always sees their own place, inside the top 100 or not.
+    assert.equal(board.me.id, a.player.id);
+    assert.ok(board.me.rank >= 1);
     assert.ok(
       (await request(a.token, "/me/blocked")).body.players.some(
         (p: any) => p.id === id,

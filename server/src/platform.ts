@@ -204,25 +204,35 @@ export function installPlatform(
       )
       .limit(100)
       .toArray();
+    const row = (u: any, rank: number) => ({
+      id: u._id,
+      rank,
+      name: u.name,
+      avatar: u.avatar,
+      country: u.country,
+      xp: u.xp,
+      trophies: u.trophies || 0,
+      onlineWins: u.stats?.onlineWins || 0,
+      finishes: u.stats?.finishes || 0,
+      streak: Math.max(0, u.stats?.cpuStreak || 0),
+      bestStreak: u.stats?.bestStreak || 0,
+    });
+    // The player's own place, so someone outside the top 100 still sees where they stand.
+    // Ties share the better rank.
+    const field = metric === "trophies" ? "trophies" : "xp";
+    const above = await users.countDocuments({
+      suspended: { $ne: true },
+      ...(country ? { country } : {}),
+      [field]: { $gt: req.player[field] || 0 },
+    });
     res.json({
       scope,
       metric:
         metric === "trophies"
-          ? "Trophies from online matches"
-          : "Verified progression XP",
-      players: board.map((u, i) => ({
-        id: u._id,
-        rank: i + 1,
-        name: u.name,
-        avatar: u.avatar,
-        country: u.country,
-        xp: u.xp,
-        trophies: u.trophies || 0,
-        onlineWins: u.stats?.onlineWins || 0,
-        finishes: u.stats?.finishes || 0,
-        streak: Math.max(0, u.stats?.cpuStreak || 0),
-        bestStreak: u.stats?.bestStreak || 0,
-      })),
+          ? "Trophies are won and lost in online matches."
+          : "XP comes from every verified rack and challenge.",
+      players: board.map((u, i) => row(u, i + 1)),
+      me: row(req.player, above + 1),
     });
   });
   app.post(

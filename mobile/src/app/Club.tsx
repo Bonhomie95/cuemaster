@@ -329,6 +329,8 @@ function ClubBody() {
     [launch, setLaunch] = useState<Launch | null>(null),
     [toast, setToast] = useState(""),
     [reward, setReward] = useState<{ xp: number; coins: number } | null>(null),
+    // Today's Daily Shot board, shown with the reward once a run is verified.
+    [dailyTop, setDailyTop] = useState<any[] | null>(null),
     [event, setEvent] = useState<Tournament | null>(null),
     [eventDetail, setEventDetail] = useState<any>(null),
     [rules, setRules] = useState(false),
@@ -503,6 +505,10 @@ function ClubBody() {
                 submitted.current = true;
                 retryVerification.current = null;
                 setReward(result.reward);
+                if (l.kind === "daily")
+                  void api("/daily")
+                    .then((d) => setDailyTop(d.leaderboard))
+                    .catch(() => {});
               }
             })
             .catch((e) => {
@@ -853,7 +859,8 @@ function ClubBody() {
     setRules(false);
     void api(`/tournaments/${t.id}`)
       .then(setEventDetail)
-      .catch((e) => setToast(e.message));
+      // The popup covers the toast, so the board says it could not load instead of spinning.
+      .catch((e) => setEventDetail({ leaderboard: [], error: e.message }));
   };
   const enterEvent = () =>
     work(async () => {
@@ -878,6 +885,7 @@ function ClubBody() {
     });
   const startDaily = () =>
     work(async () => {
+      setDailyTop(null);
       const daily = await api("/daily");
       openGame({
         kind: "daily",
@@ -1001,6 +1009,35 @@ function ClubBody() {
                   .join("   ·   ")
               : "Reward already collected."}
           </Text>
+          {launch?.kind === "daily" && !!dailyTop?.length && (
+            <View>
+              <Text style={u.fieldLabel}>TODAY’S BEST · FEWEST SHOTS</Text>
+              {dailyTop.slice(0, 5).map((r: any, i: number) => (
+                <Enter key={i} index={i} style={u.leaderRow}>
+                  <Text
+                    style={[
+                      u.name,
+                      r.playerId === player?.id && { color: "#e8c589" },
+                    ]}
+                  >
+                    {i + 1}. {r.name} {flag(r.country)}
+                  </Text>
+                  <Text style={u.body}>
+                    {r.shots} shot{r.shots === 1 ? "" : "s"}
+                  </Text>
+                </Enter>
+              ))}
+              {dailyTop.findIndex((r: any) => r.playerId === player?.id) >=
+                5 && (
+                <Text style={u.body}>
+                  You are{" "}
+                  {dailyTop.findIndex((r: any) => r.playerId === player?.id) +
+                    1}
+                  th today.
+                </Text>
+              )}
+            </View>
+          )}
           <Action
             label="Back to the club"
             onPress={() => {
@@ -2074,6 +2111,8 @@ function ClubBody() {
                   <Text style={u.fieldLabel}>VERIFIED LEADERBOARD</Text>
                   {!eventDetail ? (
                     <ActivityIndicator color="#d6b675" />
+                  ) : eventDetail.error ? (
+                    <Text style={u.body}>{eventDetail.error}</Text>
                   ) : eventDetail.leaderboard.length ? (
                     eventDetail.leaderboard.map((r: any, i: number) => (
                       <View key={i} style={u.leaderRow}>
