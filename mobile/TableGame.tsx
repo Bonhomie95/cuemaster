@@ -38,6 +38,7 @@ import CompatibilityTable from "./src/render/CompatibilityTable";
 import { session, skins, encodeReplay } from "./src/game/session";
 import { coinsShort, flag, type Player } from "./src/app/api";
 import { Press, Enter, Tap } from "./src/app/motion";
+import { afterMatch, prepareInterstitial } from "./src/app/ads";
 import { warn, yourTurn } from "./src/app/feedback";
 import { online } from "./src/game/online";
 import { setSound } from "./src/app/sound";
@@ -425,6 +426,8 @@ type TableProps = {
   /** A settled house-rival or pass-and-play rack. */
   result?: MatchResult | null;
   onPlayAgain?: () => void;
+  /** The player has bought something, so no interstitial follows the match. */
+  adFree?: boolean;
 };
 export default function TableGame(props: TableProps) {
   return <Game {...props} />;
@@ -910,10 +913,14 @@ function Game({
   online: isOnline = false,
   result = null,
   onPlayAgain,
+  adFree = false,
 }: TableProps) {
   const insets = useSafeAreaInsets();
   useSyncExternalStore(session.subscribe, session.snapshot);
   useSyncExternalStore(online.subscribe, online.snapshot);
+  useEffect(() => {
+    if (paidMatch && !adFree) void prepareInterstitial();
+  }, [paidMatch, adFree]);
   // House-rival racks open with the same VS card as online ones; the clock waits for it.
   const [cpuIntro] = useState(() =>
     session.cpu && session.shots === 0 ? Date.now() + 2400 : 0,
@@ -1382,7 +1389,8 @@ function Game({
                 ? online.opponentLeft || live?.reason === "gone"
                   ? undefined
                   : () => online.rematch()
-                : onPlayAgain
+                : onPlayAgain &&
+                  (() => afterMatch(adFree).then(() => onPlayAgain()))
             }
             primaryLabel={
               isOnline
@@ -1405,7 +1413,7 @@ function Game({
                 : undefined
             }
             secondaryLabel="Leave table"
-            onSecondary={() => onExit?.()}
+            onSecondary={() => afterMatch(adFree).then(() => onExit?.())}
           />
         )}
         {paidMatch &&

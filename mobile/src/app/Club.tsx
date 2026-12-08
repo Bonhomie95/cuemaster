@@ -1,7 +1,11 @@
 import AccountCenter from "./AccountCenter";
 import { warmTextures } from "../render/textures";
 import { TableHost } from "../render/TableHost";
-import { adPrivacyOptionsRequired, showAdPrivacyOptions } from "./ads";
+import {
+  adPrivacyOptionsRequired,
+  setInterstitialUnit,
+  showAdPrivacyOptions,
+} from "./ads";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Rewards from "./Rewards";
 import Welcome from "./Welcome";
@@ -365,6 +369,7 @@ function ClubBody() {
       ]);
       setCatalog(cat);
       setConfig(cfg);
+      setInterstitialUnit(cfg.interstitial);
       if (await restoreToken()) {
         try {
           setPlayer(await api<Player>("/me"));
@@ -1060,6 +1065,7 @@ function ClubBody() {
               : undefined
           }
           paidMatch={launch.kind === "local" || launch.kind === "online"}
+          adFree={!!player.paying}
           entryFee={launch.venue?.entry || 0}
           exitBusy={busy}
           exitError={toast}

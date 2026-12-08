@@ -183,6 +183,8 @@ const publicUser = (u: any) => ({
   level: levelOf(u.xp),
   coins: u.coins,
   rubies: u.rubies || 0,
+  // Anyone who has bought something never sees an interstitial.
+  paying: (u.purchaseKeys || []).length > 0,
   trophies: u.trophies || 0,
   crates: (u.crates || []).length,
   ownedCues: u.ownedCues || ["club"],
@@ -260,6 +262,12 @@ app.get("/config", (_req, res) =>
       android: billingConfigured("android"),
     },
     ads: adsConfigured(),
+    // Interstitial units, per platform: empty (the default) keeps interstitials off, so they
+    // switch on and off here without a new app build.
+    interstitial: {
+      ios: process.env.ADMOB_IOS_INTERSTITIAL || "",
+      android: process.env.ADMOB_ANDROID_INTERSTITIAL || "",
+    },
     urls: {
       privacy: publicUrl("/legal/privacy"),
       terms: publicUrl("/legal/terms"),

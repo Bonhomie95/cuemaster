@@ -23,6 +23,8 @@ export type Player = {
   locks?: Record<string, string>;
   /** Refereed wins per table; enough at one table opens the next. */
   venueWins?: Record<string, number>;
+  /** Has bought something, so sees no interstitials. */
+  paying?: boolean;
   /** The one-time starter pack has been bought. */
   starterBought?: boolean;
   /** The season id whose premium pass this player owns, if any. */
@@ -196,6 +198,8 @@ export type ProviderConfig = {
   rubyStore?: boolean;
   /** Purchases switched on for each platform; the shop hides paid offers where they are off. */
   billing?: { ios: boolean; android: boolean };
+  /** Interstitial ad units; an empty one keeps interstitials off on that platform. */
+  interstitial?: { ios: string; android: string };
   urls?: {
     privacy: string;
     terms: string;

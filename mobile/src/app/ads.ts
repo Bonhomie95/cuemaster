@@ -204,3 +204,91 @@ export async function untilGranted(check: () => Promise<boolean>) {
   }
   return false;
 }
+
+/**
+ * Interstitials: one full-screen advert as a finished match is left, at most every second match
+ * and once in three minutes, never for a player who has bought anything. The unit comes from the
+ * server's config, so they switch on and off there without a new build.
+ */
+let interstitialUnit = "";
+let interstitial: { ad: any; at: number } | null = null;
+let loadingInterstitial = false;
+let lastInterstitial = 0;
+let matchesSince = 0;
+export function setInterstitialUnit(units?: { ios: string; android: string }) {
+  interstitialUnit =
+    (Platform.OS === "ios" ? units?.ios : units?.android) || "";
+}
+/** Load one ahead of the end of a match, so it plays the moment the player leaves. */
+export async function prepareInterstitial() {
+  // A loaded interstitial expires after an hour.
+  if (interstitial && Date.now() - interstitial.at > 50 * 60_000)
+    interstitial = null;
+  if (
+    Platform.OS === "web" ||
+    !interstitialUnit ||
+    interstitial ||
+    loadingInterstitial
+  )
+    return;
+  loadingInterstitial = true;
+  try {
+    const ads = await import("react-native-google-mobile-ads");
+    if (!(await consented(ads))) return;
+    await ads.default().initialize();
+    const ad = ads.InterstitialAd.createForAdRequest(interstitialUnit, {
+      requestNonPersonalizedAdsOnly: true,
+    });
+    await new Promise<void>((resolve, reject) => {
+      const settle = (error?: unknown) => {
+        clearTimeout(timer);
+        offs.forEach((off) => off());
+        if (error) reject(error);
+        else resolve();
+      };
+      const timer = setTimeout(() => settle(new Error("timeout")), 30_000);
+      const offs = [
+        ad.addAdEventListener(ads.AdEventType.LOADED, () => settle()),
+        ad.addAdEventListener(ads.AdEventType.ERROR, (e: unknown) =>
+          settle(e || new Error("load failed")),
+        ),
+      ];
+      ad.load();
+    });
+    interstitial = { ad, at: Date.now() };
+  } catch {
+    // No fill or no consent: the match simply ends without one.
+  } finally {
+    loadingInterstitial = false;
+  }
+}
+/** Call as a finished match is left; resolves once the advert, if one played, has closed. */
+export async function afterMatch(paying: boolean) {
+  matchesSince++;
+  const ready = interstitial;
+  if (
+    paying ||
+    !ready ||
+    matchesSince < 2 ||
+    Date.now() - lastInterstitial < 180_000 ||
+    Date.now() - ready.at > 50 * 60_000
+  )
+    return;
+  interstitial = null;
+  matchesSince = 0;
+  lastInterstitial = Date.now();
+  const ads = await import("react-native-google-mobile-ads");
+  await new Promise<void>((resolve) => {
+    const offs: (() => void)[] = [];
+    const done = () => {
+      offs.forEach((off) => off());
+      resolve();
+    };
+    offs.push(
+      ready.ad.addAdEventListener(ads.AdEventType.CLOSED, done),
+      ready.ad.addAdEventListener(ads.AdEventType.ERROR, done),
+    );
+    ready.ad.show().catch(done);
+  });
+  void prepareInterstitial();
+}
