@@ -181,6 +181,35 @@ export default function Rewards({
       ? { crateId: active.id }
       : null,
   );
+  // Rubies open any crate now, started or not; a player who is short goes to the ruby shop.
+  const rubyOpen = (crate: Crate) => {
+    const cost = rubyCost(crate, now),
+      short = (data?.rubies || 0) < cost;
+    return (
+      <Button
+        icon="hexagon"
+        label={`Open now · ${cost}`}
+        primary={!short && crate.unlocking}
+        disabled={busy}
+        onPress={() =>
+          short
+            ? onShop
+              ? onShop()
+              : setError(`This crate needs ${cost} rubies.`)
+            : void work(async () => {
+                const r = await api(`/me/crates/${crate.id}/open`, "POST", {
+                  spendRubies: true,
+                });
+                onPlayer(r.player);
+                setRevealed(false);
+                setOpened(r);
+                sfx("whoosh", 0.8);
+                await load();
+              })
+        }
+      />
+    );
+  };
   return (
     <ScrollView contentContainerStyle={s.page}>
       <View style={s.header}>
@@ -273,34 +302,7 @@ export default function Rewards({
                             />
                           ) : crate.unlocking ? (
                             <>
-                              <Button
-                                icon="hexagon"
-                                label={`Open now · ${rubyCost(crate, now)}`}
-                                primary={
-                                  (data.rubies || 0) >= rubyCost(crate, now)
-                                }
-                                disabled={busy}
-                                onPress={() =>
-                                  (data.rubies || 0) < rubyCost(crate, now)
-                                    ? onShop
-                                      ? onShop()
-                                      : setError(
-                                          `This crate needs ${rubyCost(crate, now)} rubies.`,
-                                        )
-                                    : void work(async () => {
-                                        const r = await api(
-                                          `/me/crates/${crate.id}/open`,
-                                          "POST",
-                                          { spendRubies: true },
-                                        );
-                                        onPlayer(r.player);
-                                        setRevealed(false);
-                                        setOpened(r);
-                                        sfx("whoosh", 0.8);
-                                        await load();
-                                      })
-                                }
-                              />
+                              {rubyOpen(crate)}
                               {crate.id === active?.id &&
                                 data.videoUnlock &&
                                 !data.videosLeft && (
@@ -336,30 +338,33 @@ export default function Rewards({
                               )}
                             </>
                           ) : (
-                            <Button
-                              primary={!unlocking}
-                              icon="unlock"
-                              label="Start unlock"
-                              disabled={busy || unlocking}
-                              onPress={() =>
-                                void work(async () => {
-                                  const r = await api(
-                                    `/me/crates/${crate.id}/start`,
-                                    "POST",
-                                    {},
-                                  );
-                                  const due = crateReminder(r.crates);
-                                  if (due)
-                                    void remind(
-                                      "crate",
-                                      due.at,
-                                      due.title,
-                                      due.body,
+                            <>
+                              <Button
+                                primary={!unlocking}
+                                icon="unlock"
+                                label="Start unlock"
+                                disabled={busy || unlocking}
+                                onPress={() =>
+                                  void work(async () => {
+                                    const r = await api(
+                                      `/me/crates/${crate.id}/start`,
+                                      "POST",
+                                      {},
                                     );
-                                  await load();
-                                })
-                              }
-                            />
+                                    const due = crateReminder(r.crates);
+                                    if (due)
+                                      void remind(
+                                        "crate",
+                                        due.at,
+                                        due.title,
+                                        due.body,
+                                      );
+                                    await load();
+                                  })
+                                }
+                              />
+                              {rubyOpen(crate)}
+                            </>
                           )}
                         </>
                       ) : (
