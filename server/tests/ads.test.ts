@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { signedPortion, clientRedeemAllowed } from "../src/ads";
+import { DAILY_VIDEO_LIMIT } from "../src/rewards";
 import { winVerifiedRack } from "./playCpu";
 
 test("only AdMob's own signature over the exact query string is accepted", async () => {
@@ -122,7 +123,7 @@ test("concurrent signed redemptions cannot race past the daily video limit", asy
     200,
   );
 
-  // Ten tickets, all redeemed at once. A crate takes at most three videos (and a day six), and
+  // Ten tickets, all redeemed at once. A crate takes a video an hour only until it is ready, and
   // the read-then-write this replaced let every concurrent redemption grant on top of the cap.
   const tickets = [];
   for (let i = 0; i < 10; i++) {
@@ -135,11 +136,20 @@ test("concurrent signed redemptions cannot race past the daily video limit", asy
   );
   const after = await call("/me/crates");
   const held = after.body.crates.find((c: any) => c.id === crate.id);
-  assert.equal(held.hoursOff, 3, "exactly the per-crate cap, never more");
-  assert.equal(held.videosLeft, 0);
-  assert.equal(after.body.videosLeft, 3, "the rest of the day's videos remain");
-  const more = await call("/ads/reward-ticket", "POST", { crateId: crate.id });
-  assert.equal(more.status, 409, "a crate out of videos refuses a new ticket");
+  const granted = Math.min(10, held.hours);
+  assert.equal(held.hoursOff, granted, "no hour off past a ready crate");
+  assert.equal(
+    after.body.videosLeft,
+    DAILY_VIDEO_LIMIT - granted,
+    "the day counts only the videos that paid",
+  );
+  if (held.ready) {
+    assert.equal(held.videosLeft, 0);
+    const more = await call("/ads/reward-ticket", "POST", {
+      crateId: crate.id,
+    });
+    assert.equal(more.status, 409, "a ready crate refuses a new ticket");
+  }
   await call("/me", "DELETE", { confirm: "DELETE" });
 });
 

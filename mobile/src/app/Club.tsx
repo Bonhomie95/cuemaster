@@ -313,6 +313,8 @@ function ClubBody() {
     Platform.OS === "web" ||
     !!(Platform.OS === "ios" ? config.billing?.ios : config.billing?.android);
   const [rewardsFrom, setRewardsFrom] = useState<Page>("profile");
+  // The shop's back button returns to where it was opened from (the crates, for a ruby top-up).
+  const [shopFrom, setShopFrom] = useState<Page>("home");
   const [shopTab, setShopTab] = useState<"offers" | "rubies" | "coins">(
     "offers",
   );
@@ -330,6 +332,9 @@ function ClubBody() {
     [deleting, setDeleting] = useState(false),
     [adPrivacy, setAdPrivacy] = useState(false),
     [deleteText, setDeleteText] = useState("");
+  useEffect(() => {
+    if (page !== "shop") setShopFrom("home");
+  }, [page]);
   useEffect(() => {
     if (page === "profile") void adPrivacyOptionsRequired().then(setAdPrivacy);
   }, [page]);
@@ -1433,7 +1438,7 @@ function ClubBody() {
               player={player}
               onPlayer={setPlayer}
               initialTab={shopTab}
-              onClose={() => setPage("home")}
+              onClose={() => setPage(shopFrom)}
             />
           ) : page === "rewards" ? (
             <Rewards
@@ -1447,6 +1452,15 @@ function ClubBody() {
                     : "Back to club"
               }
               onClose={() => setPage(rewardsFrom)}
+              onShop={
+                sells
+                  ? () => {
+                      setShopTab("rubies");
+                      setShopFrom("rewards");
+                      setPage("shop");
+                    }
+                  : undefined
+              }
             />
           ) : page === "wallet" ||
             page === "leaderboard" ||

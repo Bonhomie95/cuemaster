@@ -3,7 +3,7 @@ import type { Express, RequestHandler } from "express";
 import type { Db } from "mongodb";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { DAILY_VIDEO_LIMIT, VIDEOS_PER_CRATE } from "./rewards";
+import { DAILY_VIDEO_LIMIT, readyAt } from "./rewards";
 import { DAILY } from "./daily";
 
 /**
@@ -137,10 +137,15 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
           return res
             .status(409)
             .json({ error: "Start the crate before speeding it up." });
-        if ((crate.hoursOff || 0) >= VIDEOS_PER_CRATE)
+        if (readyAt(crate)!.getTime() <= Date.now())
+          return res
+            .status(409)
+            .json({ error: "This crate is ready to open." });
+        const used =
+          req.player.videoDay === day ? req.player.videoCount || 0 : 0;
+        if (used >= DAILY_VIDEO_LIMIT)
           return res.status(409).json({
-            error:
-              "This crate has had its videos. Rubies or time will open it.",
+            error: "Today's crate videos are used. More tomorrow.",
           });
       }
       const ticket = {
@@ -258,6 +263,7 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
         DAILY.videoCoins.perDay
       );
     }
+    const now = new Date();
     const held = { $ifNull: ["$crates", []] };
     const used = {
       $cond: [{ $eq: ["$videoDay", day] }, { $ifNull: ["$videoCount", 0] }, 0],
@@ -266,7 +272,7 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
       $and: [
         { $lt: [used, DAILY_VIDEO_LIMIT] },
         {
-          // Only a crate that still has video time left can take another hour off.
+          // Only a crate still running its timer can take another hour off.
           $in: [
             ticket.crateId,
             {
@@ -276,7 +282,20 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
                     input: held,
                     as: "c",
                     cond: {
-                      $lt: [{ $ifNull: ["$$c.hoursOff", 0] }, VIDEOS_PER_CRATE],
+                      $gt: [
+                        {
+                          $subtract: [
+                            "$$c.unlockAt",
+                            {
+                              $multiply: [
+                                { $ifNull: ["$$c.hoursOff", 0] },
+                                3600000,
+                              ],
+                            },
+                          ],
+                        },
+                        now,
+                      ],
                     },
                   },
                 },
@@ -326,7 +345,9 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
       usedBefore < DAILY_VIDEO_LIMIT &&
       (before.crates || []).some(
         (c: any) =>
-          c.id === ticket.crateId && (c.hoursOff || 0) < VIDEOS_PER_CRATE,
+          c.id === ticket.crateId &&
+          !!c.unlockAt &&
+          readyAt(c)!.getTime() > now.getTime(),
       )
     );
   }

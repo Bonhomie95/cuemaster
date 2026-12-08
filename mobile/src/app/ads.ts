@@ -103,15 +103,20 @@ async function prepare(target: RewardFor) {
       serverSideVerificationOptions: { userId: ticket },
     });
     await new Promise<void>((resolve, reject) => {
+      // A load that never reports back would hold `preparing` and block every retry for this
+      // purpose until the app restarts, so give up on it after a while.
+      const settle = (error?: unknown) => {
+        clearTimeout(timer);
+        offs.forEach((off) => off());
+        if (error) reject(error);
+        else resolve();
+      };
+      const timer = setTimeout(() => settle(new Error("timeout")), 30_000);
       const offs = [
-        ad.addAdEventListener(ads.RewardedAdEventType.LOADED, () => {
-          offs.forEach((off) => off());
-          resolve();
-        }),
-        ad.addAdEventListener(ads.AdEventType.ERROR, (e: unknown) => {
-          offs.forEach((off) => off());
-          reject(e);
-        }),
+        ad.addAdEventListener(ads.RewardedAdEventType.LOADED, () => settle()),
+        ad.addAdEventListener(ads.AdEventType.ERROR, (e: unknown) =>
+          settle(e || new Error("load failed")),
+        ),
       ];
       ad.load();
     });

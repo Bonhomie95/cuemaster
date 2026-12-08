@@ -62,6 +62,15 @@ function countdown(readyAt: string | null, now: number) {
   return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`;
 }
 
+/** One ruby per started hour still to run, counted down live (the server charges the same). */
+const rubyCost = (crate: Crate, now: number) =>
+  crate.readyAt
+    ? Math.max(
+        1,
+        Math.ceil((new Date(crate.readyAt).getTime() - now) / 3600000),
+      )
+    : crate.rubyCost;
+
 function Button({
   label,
   icon,
@@ -109,11 +118,14 @@ export default function Rewards({
   onClose,
   backLabel = "Back to profile",
   onPlayer,
+  onShop,
 }: {
   player: Player;
   onClose: () => void;
   backLabel?: string;
   onPlayer: (p: Player) => void;
+  /** The ruby shop, when this platform sells rubies. */
+  onShop?: () => void;
 }) {
   const [data, setData] = useState<any>(null),
     [loading, setLoading] = useState(true),
@@ -263,25 +275,39 @@ export default function Rewards({
                             <>
                               <Button
                                 icon="hexagon"
-                                label={`Open now · ${crate.rubyCost}`}
-                                disabled={
-                                  busy || (data.rubies || 0) < crate.rubyCost
+                                label={`Open now · ${rubyCost(crate, now)}`}
+                                primary={
+                                  (data.rubies || 0) >= rubyCost(crate, now)
                                 }
+                                disabled={busy}
                                 onPress={() =>
-                                  void work(async () => {
-                                    const r = await api(
-                                      `/me/crates/${crate.id}/open`,
-                                      "POST",
-                                      { spendRubies: true },
-                                    );
-                                    onPlayer(r.player);
-                                    setRevealed(false);
-                                    setOpened(r);
-                                    sfx("whoosh", 0.8);
-                                    await load();
-                                  })
+                                  (data.rubies || 0) < rubyCost(crate, now)
+                                    ? onShop
+                                      ? onShop()
+                                      : setError(
+                                          `This crate needs ${rubyCost(crate, now)} rubies.`,
+                                        )
+                                    : void work(async () => {
+                                        const r = await api(
+                                          `/me/crates/${crate.id}/open`,
+                                          "POST",
+                                          { spendRubies: true },
+                                        );
+                                        onPlayer(r.player);
+                                        setRevealed(false);
+                                        setOpened(r);
+                                        sfx("whoosh", 0.8);
+                                        await load();
+                                      })
                                 }
                               />
+                              {crate.id === active?.id &&
+                                data.videoUnlock &&
+                                !data.videosLeft && (
+                                  <Text style={s.crateMeta}>
+                                    Videos back tomorrow
+                                  </Text>
+                                )}
                               {video && crate.id === active?.id && (
                                 <Button
                                   icon="play-circle"

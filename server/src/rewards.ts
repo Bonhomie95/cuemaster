@@ -42,10 +42,11 @@ export const newCrate = (tier: string, earnedAt = new Date()): Crate => ({
 export const SLOTS = 4;
 /** A day's worth of claimed wins cannot outrun the unlock timers, but cap it anyway. */
 export const DAILY_CRATE_LIMIT = 12;
-/** Rewarded-video speed-ups per day, enforced by the server. */
-export const DAILY_VIDEO_LIMIT = 6;
-/** Videos can finish a small crate but only dent a big one; rubies or time do the rest. */
-export const VIDEOS_PER_CRATE = 3;
+/**
+ * Rewarded-video speed-ups per day, enforced by the server. A started crate takes a video an
+ * hour until it is ready, so videos alone can finish anything up to gold in a day.
+ */
+export const DAILY_VIDEO_LIMIT = 20;
 /** One ruby per started hour: about $0.05 an hour at pack prices, so a skip is an easy yes. */
 const MINUTES_PER_RUBY = 60;
 
@@ -164,7 +165,8 @@ export function publicCrate(crate: Crate, now = Date.now()) {
     readyAt: ready,
     ready: !!ready && ready.getTime() <= now,
     hoursOff: crate.hoursOff || 0,
-    videosLeft: Math.max(0, VIDEOS_PER_CRATE - (crate.hoursOff || 0)),
+    // A video takes an hour off, so a crate takes one per hour it still has to run.
+    videosLeft: crate.unlockAt ? rubyCost(crate, now) : 0,
     rubyCost: rubyCost(crate, now),
   };
 }

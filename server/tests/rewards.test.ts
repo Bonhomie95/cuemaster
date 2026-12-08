@@ -9,6 +9,7 @@ import {
   rollContents,
   rubyCost,
   publicCrate,
+  DAILY_VIDEO_LIMIT,
 } from "../src/rewards";
 import { RUBY_PACKS } from "../src/store";
 const base = process.env.TEST_API_URL || "http://127.0.0.1:4000";
@@ -141,7 +142,10 @@ test("crates are earned by winning, bounded by slots, and paid out exactly once"
     (c: any) => c.id === a.id,
   );
   assert.equal(sped.hoursOff, 1);
-  assert.equal((await call("/me/crates")).body.videosLeft, 5);
+  assert.equal(
+    (await call("/me/crates")).body.videosLeft,
+    DAILY_VIDEO_LIMIT - 1,
+  );
   assert.equal((await call("/me")).body.crates, SLOTS);
   assert.deepEqual((await call("/store")).body.platforms, {
     ios: false,
