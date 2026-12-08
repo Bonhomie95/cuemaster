@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Progress } from "../mobile/src/game/progress";
-import { Session } from "../mobile/src/game/session";
+import { Session, perform } from "../mobile/src/game/session";
 import { R, H } from "../mobile/src/physics/engine";
 import { localWinner } from "../mobile/src/game/localMatch";
 const legalContact = (p: Progress, id = 1) =>
@@ -19,7 +19,7 @@ test("eight on legal break belongs to breaker: no loss and no group assignment",
   assert.equal(p.turn, 0);
   assert.deepEqual(p.groups, [null, null]);
 });
-test("eight plus scratch gives choice to opponent, never ends rack", () => {
+test("eight plus scratch passes the table to the opponent, never ends rack", () => {
   const p = new Progress();
   p.begin();
   p.pocket(8);
@@ -60,7 +60,7 @@ test("foul-break spot restricts cue placement to head string side", () => {
   assert.equal(s.placeCue(-H * 0.8, 0.3), true);
   assert.equal(s.placement, false);
 });
-test("rerack preserves choice of breaker and enables another real break", () => {
+test("an older app's re-rack keeps the breaker and allows another real break", () => {
   const s = new Session();
   s.matchRules = true;
   s.reset();
@@ -73,13 +73,14 @@ test("rerack preserves choice of breaker and enables another real break", () => 
   assert.equal(s.world.balls.filter((b) => !b.pocketed).length, 16);
   assert.equal(s.progress.strict, true);
 });
-test("illegal break offers incoming player choice; four distinct rail balls makes it legal", () => {
+test("illegal break passes the table; four distinct rail balls make it legal", () => {
   const p = new Progress();
   p.strict = true;
   p.begin();
   legalContact(p);
   p.finish(true);
   assert.equal(p.breakChoice, "illegal");
+  assert.equal(p.foul, "Illegal break");
   assert.equal(p.turn, 1);
   const q = new Progress();
   q.strict = true;
@@ -90,6 +91,61 @@ test("illegal break offers incoming player choice; four distinct rail balls make
   q.finish(true);
   assert.equal(q.breakChoice, null);
   assert.equal(q.turn, 1);
+});
+const fresh = () => {
+  const s = new Session();
+  s.matchRules = true;
+  s.now = () => 0;
+  s.reset("break");
+  return s;
+};
+const breakAt = (power: number, s = fresh()) => {
+  s.angle = 0.007;
+  s.power = power;
+  s.shoot();
+  for (let n = 0; s.running && n < 20000; n++) s.update(0.1);
+  return s;
+};
+test("a foul on the break is ruled at once: ball in hand behind the head string, nothing to choose", () => {
+  const s = breakAt(0.15);
+  assert.equal(s.progress.breakChoice, null);
+  assert.equal(s.progress.foul, "Illegal break");
+  assert.equal(s.progress.turn, 1);
+  assert.equal(s.placement, true);
+  assert.equal(s.placeCue(0, 0.3), false, "past the head string");
+  assert.ok(s.placeCue(-H * 0.8, 0.3));
+  assert.ok(!s.actions.some((a) => a.t === "break"));
+});
+test("ball in hand lasts until the shot: the cue ball can be picked up and placed again", () => {
+  const s = breakAt(0.15);
+  assert.ok(s.placeCue(-H * 0.8, 0.3));
+  assert.equal(s.placement, false);
+  assert.ok(s.pickUpCue());
+  assert.equal(s.placeCue(0, 0.3), false, "still behind the head string");
+  assert.ok(s.placeCue(-H * 0.7, -0.2));
+  // The referee only needs where it was finally put.
+  assert.deepEqual(
+    s.actions.filter((a) => a.t === "place"),
+    [{ t: "place", x: -H * 0.7, z: -0.2 }],
+  );
+  s.angle = 0;
+  s.power = 0.5;
+  s.shoot();
+  assert.equal(s.inHand, false);
+  for (let n = 0; s.running && n < 20000; n++) s.update(0.1);
+  if (!s.inHand) assert.equal(s.pickUpCue(), false, "not after the shot");
+});
+test("the referee accepts a placement made again, and none once the shot is played", () => {
+  const s = fresh();
+  const cue = s.world.balls.find((b) => b.id === 0)!;
+  const home = { x: cue.x, z: cue.z };
+  perform(s, { t: "place", x: -H * 0.8, z: 0.1 });
+  perform(s, { t: "place", ...home });
+  const now = s.world.balls.find((b) => b.id === 0)!;
+  assert.deepEqual({ x: now.x, z: now.z }, home);
+  breakAt(0.9, s);
+  assert.equal(s.inHand, false, "a legal break leaves no ball in hand");
+  assert.throws(() => perform(s, { t: "place", x: -H * 0.8, z: 0 }));
 });
 test("wrong first contact and no rail are fouls; legal rail miss only changes turn", () => {
   const p = new Progress();

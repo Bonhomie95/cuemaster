@@ -91,6 +91,8 @@ export class Progress {
         return;
       }
       if (this.strict && !this.shotPots.length && this.rails.length < 4) {
+        // Named, so the table can say why the opponent has ball in hand.
+        this.foul ||= "Illegal break";
         this.breakChoice = "illegal";
         this.turn = 1 - this.turn;
         return;

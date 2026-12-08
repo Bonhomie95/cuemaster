@@ -1337,11 +1337,7 @@ function Game({
           !session.progress.breakChoice ? (
             <Button
               label="Place break cue"
-              onPress={() => {
-                session.placement = true;
-                session.headStringPlacement = true;
-                session.notify();
-              }}
+              onPress={() => session.pickUpCue()}
             />
           ) : null}
           {!paidMatch &&
@@ -1494,74 +1490,6 @@ function Game({
           </View>
         )}
       </View>
-      <Modal
-        supportedOrientations={["landscape"]}
-        transparent
-        visible={
-          !!session.progress.breakChoice && !session.running && !session.cpuTurn
-        }
-        animationType="fade"
-        onRequestClose={() => {}}
-      >
-        <View style={s.scrim}>
-          <ScrollView style={[s.panel, { maxHeight: "90%", flexGrow: 0 }]}>
-            <Text style={s.eyebrow}>
-              {session.progress.turn === 0
-                ? playerName
-                : session.opponentName.toUpperCase()}
-            </Text>
-            <Text style={s.panelTitle}>
-              {session.progress.breakChoice === "eight"
-                ? "8 on the break"
-                : session.progress.breakChoice === "illegal"
-                  ? "Dry break"
-                  : "Break foul"}
-            </Text>
-            <Text style={s.description}>
-              {session.progress.breakChoice === "eight"
-                ? session.progress.foul
-                  ? "Spot the 8 or re-rack."
-                  : "Spot the 8 or re-rack."
-                : session.progress.breakChoice === "illegal"
-                  ? "Under four balls to a rail."
-                  : foulShort(session.progress.foul)}
-            </Text>
-            {session.progress.breakChoice === "eight" ? (
-              <Button
-                label={
-                  session.progress.foul
-                    ? "Spot 8 · cue ball in hand"
-                    : "Spot 8 · continue"
-                }
-                onPress={() => session.resolveBreak("spot")}
-              />
-            ) : (
-              <Button
-                label="Accept table"
-                onPress={() => session.resolveBreak("accept")}
-              />
-            )}
-            {session.progress.breakChoice !== "foul" && (
-              <Button
-                label="Re-rack, I break"
-                onPress={() => session.resolveBreak("rerack")}
-              />
-            )}
-            {session.progress.breakChoice === "illegal" && (
-              <Button
-                label="Re-rack, they break"
-                onPress={() => session.resolveBreak("opponent-break")}
-              />
-            )}
-            {session.progress.breakChoice === "foul" && (
-              <Button
-                label="Ball in hand"
-                onPress={() => session.resolveBreak("hand")}
-              />
-            )}
-          </ScrollView>
-        </View>
-      </Modal>
       <Modal
         supportedOrientations={["landscape"]}
         transparent

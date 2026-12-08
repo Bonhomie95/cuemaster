@@ -12,7 +12,6 @@ test("a human turn starts aimed at the nearest ball the rules allow", () => {
   s.shoot();
   let n = 0;
   while (s.running && n++ < 20000) s.update(0.1);
-  if (s.progress.breakChoice) s.resolveBreak("accept");
   if (s.placement) {
     s.placeCue(-0.6, 0);
   }

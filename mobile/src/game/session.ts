@@ -11,6 +11,9 @@ export type TableState = {
   progress: Record<string, any>;
   placement: boolean;
   headStringPlacement: boolean;
+  /** Ball in hand lasts until the shot; absent from tables saved before it did. */
+  inHand?: boolean;
+  inHandLine?: boolean;
   shots: number;
 };
 /** An online opponent. Their actions arrive from the server instead of being planned here. */
@@ -308,7 +311,11 @@ export class Session {
     return this.cpu?.name || this.remote?.name || "Player 2";
   }
   record(a: Action) {
-    this.actions.push(a);
+    // A cue ball placed again replaces the earlier placement; the referee needs only the last.
+    const last = this.actions.length - 1;
+    if (a.t === "place" && this.actions[last]?.t === "place")
+      this.actions[last] = a;
+    else this.actions.push(a);
     if (this.applyingInbox) return;
     // Timeouts are decided by the server in an online match and arrive through the inbox.
     if (this.remote && a.t !== "timeout") this.localSeq++;
@@ -359,6 +366,8 @@ export class Session {
       progress: JSON.parse(JSON.stringify(this.progress)),
       placement: this.placement,
       headStringPlacement: this.headStringPlacement,
+      inHand: this.inHand,
+      inHandLine: this.inHandLine,
       shots: this.shots,
     };
   }
@@ -379,6 +388,9 @@ export class Session {
     this.previous = this.world.balls.map((b) => ({ ...b }));
     this.placement = state.placement;
     this.headStringPlacement = state.headStringPlacement;
+    this.inHand = state.inHand ?? state.placement;
+    this.inHandLine = state.inHandLine ?? state.headStringPlacement;
+    this.lifted = false;
     this.shots = state.shots;
     this.potted = p.returned.length;
     this.running = false;
@@ -419,7 +431,8 @@ export class Session {
     if (!this.remote || this.running) return;
     const mirror = this.remote.seat === 0;
     const state = this.confirmed.get(this.localSeq);
-    if (state) {
+    // A cue ball picked up again is not a disagreement with the server's last placement.
+    if (state && !this.lifted) {
       if (!this.matches(state, mirror)) {
         devAdopt(this, state, mirror, "reconcile");
         this.loadTableState(state, mirror);
@@ -472,6 +485,7 @@ export class Session {
     }
     this.cpuWait += Math.min(0.1, Math.max(0, dt));
     if (this.cpuWait < 1.2) return;
+    // Only a referee replaying an older app's record still waits on a break decision.
     if (this.progress.breakChoice) {
       this.resolveBreak(
         this.progress.breakChoice === "eight" ? "spot" : "hand",
@@ -531,8 +545,9 @@ export class Session {
     if (this.progress.turn === 0) this.record({ t: "timeout" });
     this.progress.turn = 1 - this.progress.turn;
     this.progress.foul = "Time expired";
-    this.placement = true;
-    this.headStringPlacement = this.shots === 0;
+    this.placement = this.inHand = true;
+    this.headStringPlacement = this.inHandLine = this.shots === 0;
+    this.lifted = false;
     this.resetTurnClock();
     this.notify();
   }
@@ -559,6 +574,13 @@ export class Session {
   }
   matchRules = false;
   headStringPlacement = false;
+  /** The player to shoot has ball in hand: the cue ball can be picked up again until the shot. */
+  inHand = false;
+  inHandLine = false;
+  /** Picked up again after a placement this device already sent. */
+  lifted = false;
+  /** Set by the referee for a record from an app that still asked the fouled player. */
+  legacyBreak = false;
   progress = new Progress();
   savedProgress: Progress | null = null;
   savedShots = 0;
@@ -643,6 +665,9 @@ export class Session {
     this.top = 0;
     this.camera = "table";
     this.placement = false;
+    // Before the break the breaker may move the cue ball behind the head string.
+    this.inHand = this.inHandLine = name === "break";
+    this.lifted = false;
     this.lastPerformance = null;
     this.saved = null;
     this.lastShot = null;
@@ -657,9 +682,10 @@ export class Session {
   }
   resolveBreak(
     choice: "spot" | "rerack" | "opponent-break" | "accept" | "hand",
+    auto = false,
   ) {
     if (!this.progress.breakChoice || this.running) return;
-    if (this.progress.turn === 0) this.record({ t: "break", choice });
+    if (!auto && this.progress.turn === 0) this.record({ t: "break", choice });
     const owner = this.progress.turn;
     const breaker = this.progress.breakShooter;
     if (choice === "rerack" || choice === "opponent-break") {
@@ -704,7 +730,8 @@ export class Session {
     // A scratched cue ball cannot be accepted in a pocket.
     if (this.world.balls.find((b) => b.id === 0)?.pocketed)
       this.placement = true;
-    this.headStringPlacement = this.placement;
+    this.headStringPlacement = this.inHandLine = this.placement;
+    this.inHand = this.placement;
     this.progress.breakChoice = null;
     this.resetTurnClock();
     this.previous = this.world.balls.map((b) => ({ ...b }));
@@ -768,6 +795,20 @@ export class Session {
       !!this.world.balls.find((b) => b.id === 0)?.pocketed
     );
   }
+  /** Take the cue ball back into hand to place it again; ball in hand lasts until the shot. */
+  pickUpCue() {
+    if (
+      !this.inHand ||
+      this.placement ||
+      this.running ||
+      this.progress.finished
+    )
+      return false;
+    this.placement = this.lifted = true;
+    this.headStringPlacement = this.inHandLine;
+    this.notify();
+    return true;
+  }
   placeCue(x: number, z: number, commit = true) {
     if (this.progress.finished) return false;
     if (this.headStringPlacement && x > -H / 2 + 1e-9) {
@@ -777,7 +818,7 @@ export class Session {
     }
     if (!this.world.placeCue(x, z)) return false;
     if (commit) {
-      this.placement = false;
+      this.placement = this.lifted = false;
       this.headStringPlacement = false;
       this.usedPlacement = !this.matchRules;
       if (!this.cpuTurn) this.record({ t: "place", x, z });
@@ -799,6 +840,7 @@ export class Session {
     if (this.placement) return;
     const state = this.world.balls.map((b) => ({ ...b }));
     if (this.world.strike(this.angle, this.power, this.side, this.top)) {
+      this.inHand = this.inHandLine = false;
       this.savedProgress = this.progress.copy();
       this.savedShots = this.shots;
       this.savedReplay = this.replayShots.map((s) => ({ ...s }));
@@ -1074,6 +1116,15 @@ export class Session {
           : this.potted === this.world.balls.length - 1
             ? "Table cleared. A fine finish."
             : "Your table. Your next shot.";
+        // A foul on the break is ruled at once, never put to the fouled player: the 8 is
+        // spotted, and a foul or an illegal break gives ball in hand behind the head string.
+        if (this.progress.breakChoice && !this.legacyBreak)
+          this.resolveBreak(
+            this.progress.breakChoice === "eight" ? "spot" : "hand",
+            true,
+          );
+        this.inHand = this.placement;
+        this.inHandLine = this.placement && this.headStringPlacement;
         this.aimAtTarget();
         this.notify();
         devDigest(this, "settled");
@@ -1224,6 +1275,9 @@ export function replayMatch(
   s.rng = seededRandom(seed);
   s.now = () => 0;
   s.reset("break");
+  // Older apps asked the fouled player what to do after a foul on the break and recorded the
+  // answer; their records replay under the rules they were played by.
+  s.legacyBreak = actions.some((a) => a.t === "break");
   const settle = () => {
     let n = 0;
     while ((s.running || s.cpuTurn) && n++ < 20000) s.update(0.1);
@@ -1257,16 +1311,9 @@ export function perform(s: Session, a: Action) {
     s.shoot();
     if (!s.running) throw new Error("A recorded shot could not be played.");
   } else if (a.t === "place") {
-    // Before the opening break the breaker may move the cue ball anywhere behind the head
-    // string. The device records that as a placement; without this the referee refused it and
-    // a player who adjusted the break could never have a win verified.
-    if (
-      !s.placement &&
-      s.drill === "break" &&
-      s.shots === 0 &&
-      !s.progress.breakChoice
-    )
-      s.placement = s.headStringPlacement = true;
+    // Ball in hand lasts until the shot, so a placement may follow another one; before the
+    // opening break the breaker may move the cue ball behind the head string the same way.
+    if (!s.placement) s.pickUpCue();
     if (!s.placement || !s.placeCue(a.x, a.z))
       throw new Error("A recorded placement was not allowed.");
   } else if (a.t === "break") {

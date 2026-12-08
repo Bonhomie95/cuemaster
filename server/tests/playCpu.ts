@@ -22,7 +22,6 @@ export function playCpuMatch(opponent: any, seed: number) {
   s.shoot();
   settle();
   for (let turn = 0; turn < 80 && !s.progress.finished; turn++) {
-    if (s.progress.breakChoice) s.resolveBreak("accept");
     if (s.placement) {
       const pos = cpuPlacement(s.world.balls, s.headStringPlacement);
       if (!pos || !s.placeCue(pos.x, pos.z)) break;

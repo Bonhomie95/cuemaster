@@ -1074,14 +1074,12 @@ export function Scene({
           )
             return;
           const cue = session.world.balls.find((b) => b.id === 0)!;
+          // Ball in hand lasts until the shot: touching the cue ball picks it up again.
           if (
-            session.drill === "break" &&
-            session.shots === 0 &&
+            !session.placement &&
             Math.hypot(e.point.x - cue.x, e.point.z - cue.z) < R * 2.5
-          ) {
-            session.placement = true;
-            session.headStringPlacement = true;
-          }
+          )
+            session.pickUpCue();
           placingGesture.current = session.placement;
           (
             e.target as unknown as { setPointerCapture?: (id: number) => void }
@@ -1092,7 +1090,8 @@ export function Scene({
           if (e.buttons === 1 || e.pointerType === "touch") interact(e);
         }}
         onPointerUp={(e) => {
-          if (placingGesture.current && session.placement) {
+          // A turn that ran out mid-drag is the rival's ball in hand now, not this player's.
+          if (placingGesture.current && session.placement && !session.cpuTurn) {
             // Commit the last valid location, including when released beyond the legal area.
             const cue = session.world.balls.find((b) => b.id === 0)!;
             session.placeCue(cue.x, cue.z);

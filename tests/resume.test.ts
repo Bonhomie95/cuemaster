@@ -19,7 +19,6 @@ const settle = (s: Session) => {
 };
 /** One player turn, deterministic on both tables. */
 const playerTurn = (s: Session) => {
-  if (s.progress.breakChoice) s.resolveBreak("accept");
   if (s.placement) {
     const pos = cpuPlacement(s.world.balls, s.headStringPlacement);
     if (pos) s.placeCue(pos.x, pos.z);

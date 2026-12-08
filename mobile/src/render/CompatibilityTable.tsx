@@ -48,17 +48,14 @@ export default function CompatibilityTable() {
           const cue = session.world.balls.find((b) => b.id === 0);
           if (
             cue &&
-            session.drill === "break" &&
-            session.shots === 0 &&
+            !session.placement &&
             Math.hypot(
               x / scaleRef.current - H - cue.x,
               y / scaleRef.current - W - cue.z,
             ) <
               R * 2.5
-          ) {
-            session.placement = true;
-            session.headStringPlacement = true;
-          }
+          )
+            session.pickUpCue();
           drag.current = { x, y, placing: session.placement };
           interact(x, y);
         },
@@ -66,7 +63,12 @@ export default function CompatibilityTable() {
           interact(drag.current.x + gesture.dx, drag.current.y + gesture.dy),
         onPanResponderRelease: () => {
           const cue = session.world.balls.find((b) => b.id === 0);
-          if (drag.current.placing && session.placement && cue)
+          if (
+            drag.current.placing &&
+            session.placement &&
+            !session.cpuTurn &&
+            cue
+          )
             session.placeCue(cue.x, cue.z);
           drag.current.placing = false;
         },

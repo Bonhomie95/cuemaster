@@ -52,7 +52,6 @@ test("a CPU match replays to the same table from the recorded actions and seed",
   live.shoot();
   step();
   for (let i = 0; i < 2 && !live.progress.finished; i++) {
-    if (live.progress.breakChoice) live.resolveBreak("accept");
     if (live.placement) live.placeCue(-0.9, 0.1);
     live.angle = 0.3 * i;
     live.power = 0.4;
@@ -78,7 +77,6 @@ test("a CPU match replays to the same table from the recorded actions and seed",
       });
       replayed.shoot();
     } else if (a.t === "place") replayed.placeCue(a.x, a.z);
-    else if (a.t === "break") replayed.resolveBreak(a.choice);
   }
   let n = 0;
   while ((replayed.running || replayed.cpuTurn) && n++ < 20000)

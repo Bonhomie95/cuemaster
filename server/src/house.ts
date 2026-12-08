@@ -206,18 +206,13 @@ export async function pickHouse(
   };
 }
 
-/** What the house does with the table it holds: a break decision, a placement or a shot. */
+/** What the house does with the table it holds: a placement or a shot. */
 export function houseTurn(
   s: Session,
   skill: number,
   style: CpuStyle,
   random = Math.random,
 ): Action | null {
-  if (s.progress.breakChoice)
-    return {
-      t: "break",
-      choice: s.progress.breakChoice === "eight" ? "spot" : "hand",
-    };
   if (s.placement) {
     const pos = cpuPlacement(s.world.balls, s.headStringPlacement);
     return pos ? { t: "place", x: pos.x, z: pos.z } : null;

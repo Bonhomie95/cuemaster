@@ -83,7 +83,6 @@ const AWAKE_MS = 10 * 60_000;
 const INTRO_MS = 3_500;
 /** Network allowance on every turn so a shot released at 0:01 is not lost in transit. */
 const SLACK_MS = 1_500;
-const BREAK_CHOICE_SECONDS = 20;
 /** Three clock-outs in a row is a player who has left the table. */
 const IDLE_LIMIT = 3;
 
@@ -541,29 +540,14 @@ export function installLive(
   // LIVE_TURN_SECONDS overrides every turn's clock (tests and device walkthroughs only).
   const turnOverride = Number(process.env.LIVE_TURN_SECONDS) || 0;
   const turnSeconds = (m: Match) =>
-    turnOverride ||
-    (m.s.progress.breakChoice
-      ? BREAK_CHOICE_SECONDS
-      : cueById(m.s.cueIds[m.s.progress.turn]).seconds);
+    turnOverride || cueById(m.s.cueIds[m.s.progress.turn]).seconds;
 
   /** The next player's clock starts once the phones have finished animating the last shot. */
   function schedule(m: Match, animationMs: number) {
     clearTimeout(m.timer);
     const wait = animationMs + turnSeconds(m) * 1000 + SLACK_MS;
     m.timer = setTimeout(() => {
-      const s = m.s,
-        seat = s.progress.turn;
-      apply(
-        m,
-        seat,
-        s.progress.breakChoice
-          ? {
-              t: "break",
-              choice: s.progress.breakChoice === "eight" ? "spot" : "hand",
-            }
-          : { t: "timeout" },
-        true,
-      );
+      apply(m, m.s.progress.turn, { t: "timeout" }, true);
     }, wait);
   }
 
@@ -585,7 +569,8 @@ export function installLive(
     m.log.push({ seat, auto, ...a });
     m.idle[seat] = auto && a.t === "timeout" ? m.idle[seat] + 1 : 0;
     const finished = s.progress.finished;
-    if (!finished) schedule(m, animationMs);
+    // Ball in hand can be placed again until the shot, so a placement must not restart the clock.
+    if (!finished && a.t !== "place") schedule(m, animationMs);
     const update = {
       t: "act",
       seq: m.seq,
@@ -600,7 +585,9 @@ export function installLive(
     else if (m.idle[seat] >= IDLE_LIMIT) void end(m, 1 - seat, "idle", 0);
     else {
       const h = m.seats.findIndex((x) => x.house);
+      // Only a shot gets a remark: a placement leaves the last shot's pots and foul in place.
       if (
+        a.t === "shot" &&
         h >= 0 &&
         !m.seats[seat].house &&
         s.progress.shotPots.length >= 2 &&
@@ -610,6 +597,7 @@ export function installLive(
           houseSay(m, h, 0),
         );
       if (
+        a.t === "shot" &&
         h === seat &&
         (s.progress.scratch || s.progress.foul) &&
         Math.random() < HOUSE.emote.oops
