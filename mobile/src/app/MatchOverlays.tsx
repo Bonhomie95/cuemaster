@@ -796,7 +796,8 @@ const s = StyleSheet.create({
   secondaryText: { color: "#e6f0f7", fontSize: 13, fontWeight: "800" },
   emoteMenu: {
     position: "absolute",
-    width: 240,
+    // Inner width 226 after padding and border: four emoji (4 × 53 + 3 gaps) or two lines a row.
+    width: 244,
     gap: 8,
     padding: 8,
     borderRadius: 14,
