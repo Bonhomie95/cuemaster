@@ -503,7 +503,11 @@ function PocketCalls() {
   const rings = useRef<(T.Mesh | null)[]>([]);
   useFrame(({ clock }) => {
     const p = session.progress,
-      mine = !session.running && !session.cpuTurn && !session.replaying,
+      mine =
+        !session.running &&
+        !session.cpuTurn &&
+        !session.replaying &&
+        !session.placement,
       called = session.running ? p.called : session.calledPocket,
       open =
         !!p.rules &&

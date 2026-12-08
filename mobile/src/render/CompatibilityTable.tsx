@@ -112,7 +112,7 @@ export default function CompatibilityTable() {
       !rules.finished &&
       !session.isBreakShot &&
       (session.running || rules.rules >= 2 || rules.eightCall()),
-    mine = !session.running && !session.cpuTurn;
+    mine = !session.running && !session.cpuTurn && !session.placement;
   return (
     <View
       style={StyleSheet.absoluteFill}
@@ -144,6 +144,8 @@ export default function CompatibilityTable() {
               height,
               backgroundColor: skin.cloth,
             }}
+            // Pocket centres sit past the cloth edge; their tap targets reach over the rail.
+            hitSlop={(2.7 * R + 0.05) * scale}
             {...responder.panHandlers}
           >
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>

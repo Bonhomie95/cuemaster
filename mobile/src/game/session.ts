@@ -825,6 +825,8 @@ export class Session {
       !p.rules ||
       this.running ||
       this.cpuTurn ||
+      // A cue ball in hand goes where the tap is, even next to a pocket.
+      this.placement ||
       p.finished ||
       this.isBreakShot ||
       (p.rules === 1 && !p.eightCall())
