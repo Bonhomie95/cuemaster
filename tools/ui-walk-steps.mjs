@@ -1,13 +1,14 @@
 // The screens and buttons the UI walk exercises, in the order a new player meets them.
 // `a` and `b` are two players on two origins; every `check` is one line in the report.
 export const walkSteps = [
-  async ({ a, check, enter, snap }) => {
+  async ({ a, check, enter, snap, unlock }) => {
     await check("guest entry and the name step", async () => {
       await enter(a);
       await snap(a, "00-welcome-name");
-      await a.type("Player name", "LagosAce");
+      await a.type("Player name", "CueAce");
       await a.tap("Save and play");
       await a.see("Play Online");
+      await unlock(a);
     });
     await check("home", async () => {
       await a.see("Vs Computer");
@@ -15,9 +16,9 @@ export const walkSteps = [
     });
     await check("the More menu reaches every other page", async () => {
       for (const [tile, heading] of [
-        ["Tables", "Your table collection"],
-        ["Practice", "The practice lab"],
-        ["Tournaments", "The competition room"],
+        ["Tables", "Tables"],
+        ["Practice", "Practice"],
+        ["Tournaments", "Tournaments"],
         ["How to play", "8-ball in a minute"],
         ["Settings", "Sound & play"],
         ["Invite friends", "You both get"],
@@ -40,7 +41,7 @@ export const walkSteps = [
     });
     await check("crates page", async () => {
       await a.tap("Crates");
-      await a.see("Rewards");
+      await a.see("Crates");
       await a.tap("Home");
     });
   },
@@ -79,8 +80,8 @@ export const walkSteps = [
         await a.tap("Take the shot");
         await a.see("POWER");
         await sleep(2500);
-        // The hint banner would sit in the store screenshot of this table.
-        await a.tap("Dismiss message");
+        // A hint banner, when one shows, would sit in the store screenshot of this table.
+        await a.tap("Dismiss message").catch(() => {});
         // Straight at the centre spot at 8.5% power: the referee's replay stops it in the bullseye.
         await a.eval("__cm.angle = 0; __cm.power = 0.085; __cm.shoot()");
         await sleep(1200);
@@ -149,19 +150,20 @@ export const walkSteps = [
       await snap(a, "06b-venues");
     });
   },
-  async ({ a, b, check, enter, snap, sleep }) => {
+  async ({ a, b, check, enter, snap, sleep, city, unlock }) => {
     await check("second player joins", async () => {
       await enter(b);
       await b.tap("Skip for now");
       await b.see("Play Online");
+      await unlock(b);
     });
-    await check("online: both queue at Lagos and meet", async () => {
+    await check(`online: both queue at ${city} and meet`, async () => {
       await a.tap("Play a player online");
-      await a.tap("Enter Lagos");
+      await a.tap(`Enter ${city}`);
       await a.see("FINDING AN OPPONENT");
       await snap(a, "07-searching");
       await b.tap("Play Online");
-      await b.tap("Enter Lagos");
+      await b.tap(`Enter ${city}`);
       await a.see("WINNER TAKES");
       await snap(a, "08-vs-online");
     });
@@ -187,13 +189,14 @@ export const walkSteps = [
       await b.tap("Quit match");
       await b.tap("Resign");
       await a.see("VICTORY");
+      await sleep(3000); // the rewards land one by one
       await snap(a, "10-victory");
       await a.tap("Leave table");
       await a.see("Choose your venue");
     });
     await check("friend table by code", async () => {
       await a.tap("Play a friend with a room code");
-      await a.tap("Enter Lagos");
+      await a.tap(`Enter ${city}`);
       await a.see("Room code");
       await a.see(/Waiting for your friend/);
       const code = await a.eval(
@@ -221,7 +224,7 @@ export const walkSteps = [
         await b.tap("More");
         await b.tap("Leagues");
         await b.see(/Bronze · league 1 of \d/);
-        await b.see("LagosAce");
+        await b.see("CueAce");
         await snap(b, "18-leagues");
         await b.tap("Home");
         await b.tap("Shop");

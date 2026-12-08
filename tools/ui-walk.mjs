@@ -4,12 +4,15 @@
 //   npm run dev                      # API on :4000, web build on :8081
 //   node tools/ui-walk.mjs           # the walk; exits 1 on the first failure
 //   node tools/ui-walk.mjs --store   # the walk at store sizes, PNGs in artifacts/store-screenshots
+//   WALK_MONGO=mongodb://127.0.0.1:27028/cuemaster node tools/ui-walk.mjs --store   # the same, with
+//                                    # London open, so the pictures are not all of the first city
 //   CDP_PORT=9344 WEB_URL=http://localhost:8093 node tools/ui-walk.mjs   # beside another walk
 //
 // Two pages on two origins (localhost and 127.0.0.1) are two separate players, so the online
 // match is played for real between them. Controls are found by their accessibility labels,
 // the same names a screen reader announces, so a renamed or missing button fails the walk.
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -270,9 +273,35 @@ async function walk(size) {
     await p.tap("Enter as guest");
     await p.see("Who's at the table?");
   };
+  // With WALK_MONGO (the API's database, e.g. mongodb://127.0.0.1:27028/cuemaster_sim) a store
+  // walk opens London for its players, so the store pictures show more than the first city.
+  const born = new Date();
+  const city = process.env.WALK_MONGO ? "London" : "Lagos";
+  const unlock = async (p) => {
+    if (!process.env.WALK_MONGO) return;
+    const { MongoClient } = createRequire(join(root, "server/package.json"))(
+      "mongodb",
+    );
+    const client = await MongoClient.connect(process.env.WALK_MONGO);
+    await client
+      .db()
+      .collection("players")
+      .updateMany(
+        { createdAt: { $gte: born } },
+        {
+          $max: { xp: 100, "venueWins.heritage": 2 },
+          $set: { selectedTable: "riviera" },
+        },
+      )
+      .finally(() => client.close());
+    // A reload adopts the new level quietly; one gained mid-session opens the level card.
+    await p.eval("location.reload()").catch(() => {});
+    await sleep(2000);
+    await p.see("Play Online", 60000);
+  };
   try {
     for (const run of walkSteps)
-      await run({ ...pages, snap, check, enter, sleep });
+      await run({ ...pages, snap, check, enter, sleep, city, unlock });
   } finally {
     const errors = [...a.errors, ...b.errors].filter(
       // Development-only React and Expo noise, not app failures.

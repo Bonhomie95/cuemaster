@@ -258,7 +258,7 @@ Play. The server enforces "once per account" for the starter pack and "this seas
 - **Name (both):** `CueMaster: 3D Pool Billiards`
 - **Motto:** `The world is your table` (8 Dec, the owner's call: the game is for the world, so no copy leads with one city or country; it replaced "From Lagos to Monaco" everywhere)
 - **Play short description:** `8-ball pool around the world: win your way up to the billion-coin table.`
-- **App Store subtitle:** `Pool: the world is your table` (from the next version; 1.0 went to review with "Pool from Lagos to Monaco". Never "8 ball" in the subtitle: a 4.3(a) rejection on 14 Nov)
+- **App Store subtitle:** `Pool: the world is your table` (set 8 Dec while 1.0 waited for review, which it did not disturb; it replaced "Pool from Lagos to Monaco". Never "8 ball" in the subtitle: a 4.3(a) rejection on 14 Nov)
 - **App Store keywords:** `pool,cue,billiards,snooker,multiplayer,friends,trick,shot,spin,offline,daily,league,cities,physics`
 - **App Store promotional text:** `Fourteen landmark tables around the world, a Daily Shot everyone plays on the same layout, and online racks refereed by the server. Physics built from scratch.`
 - **Category:** Games → Sports (App Store secondary: Board)

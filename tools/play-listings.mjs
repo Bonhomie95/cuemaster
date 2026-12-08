@@ -12,7 +12,7 @@ DAILY SHOT : LE COUP DU JOUR
 Chaque jour, la même position pour tous les joueurs du monde. Celui qui joue le moins de coups l'emporte.
 
 QUATORZE VILLES, UNE TABLE À UN MILLIARD
-Lagos, Londres, Paris, Tokyo, Dubaï, New York, Le Cap, Rio de Janeiro, Le Caire, Mumbai, Rome, Sydney, Singapour et Monaco. Chaque ville a son tapis, son monument et ses coups spéciaux à apprendre.
+Londres, Paris, Tokyo, Dubaï, New York, Le Cap, Rio de Janeiro, Le Caire, Mumbai, Rome, Sydney, Lagos, Singapour et Monaco. Chaque ville a son tapis, son monument et ses coups spéciaux à apprendre.
 
 DE LA PHYSIQUE, PAS DE L'ANIMATION
 Chaque coup se comporte comme sur un vrai tapis : rétro, coulé et effet latéral changent chaque rebond, les bandes accrochent, et une bille jouée légèrement à côté tremble à l'entrée de la poche. Le ralenti montre exactement comment votre plus beau coup est entré.
@@ -55,7 +55,7 @@ DAILY SHOT: EL TIRO DEL DÍA
 Cada día, la misma posición para todos los jugadores del mundo. Gana quien use menos tiros.
 
 CATORCE CIUDADES, UNA MESA DE MIL MILLONES
-Lagos, Londres, París, Tokio, Dubái, Nueva York, Ciudad del Cabo, Río de Janeiro, El Cairo, Mumbai, Roma, Sídney, Singapur y Mónaco. Cada ciudad tiene su paño, su monumento y sus tiros de fantasía por aprender.
+Londres, París, Tokio, Dubái, Nueva York, Ciudad del Cabo, Río de Janeiro, El Cairo, Mumbai, Roma, Sídney, Lagos, Singapur y Mónaco. Cada ciudad tiene su paño, su monumento y sus tiros de fantasía por aprender.
 
 FÍSICA, NO ANIMACIÓN
 Cada tiro se comporta como en un paño de verdad: el efecto de retroceso, de seguimiento y lateral cambia cada rebote, las bandas agarran, y una bola apenas desviada baila en la boca de la buchaca. La repetición en cámara lenta muestra exactamente cómo entró tu mejor tiro.
@@ -98,7 +98,7 @@ DAILY SHOT: EL TIRO DEL DÍA
 Cada día, la misma posición para todos los jugadores del mundo. Gana quien use menos tiros.
 
 CATORCE CIUDADES, UNA MESA DE MIL MILLONES
-Lagos, Londres, París, Tokio, Dubái, Nueva York, Ciudad del Cabo, Río de Janeiro, El Cairo, Bombay, Roma, Sídney, Singapur y Mónaco. Cada ciudad tiene su paño, su monumento y sus tiros de fantasía por aprender.
+Londres, París, Tokio, Dubái, Nueva York, Ciudad del Cabo, Río de Janeiro, El Cairo, Bombay, Roma, Sídney, Lagos, Singapur y Mónaco. Cada ciudad tiene su paño, su monumento y sus tiros de fantasía por aprender.
 
 FÍSICA, NO ANIMACIÓN
 Cada tiro se comporta como en un paño de verdad: el efecto de retroceso, de seguimiento y lateral cambia cada rebote, las bandas agarran, y una bola apenas desviada baila en la boca de la tronera. La repetición a cámara lenta muestra exactamente cómo entró tu mejor tiro.
@@ -141,7 +141,7 @@ DAILY SHOT: A TACADA DO DIA
 Todo dia, a mesma posição para todos os jogadores do mundo. Vence quem usar menos tacadas.
 
 CATORZE CIDADES, UMA MESA DE UM BILHÃO
-Lagos, Londres, Paris, Tóquio, Dubai, Nova York, Cidade do Cabo, Rio de Janeiro, Cairo, Mumbai, Roma, Sydney, Singapura e Mônaco. Cada cidade tem seu pano, seu cartão-postal e suas tacadas especiais para aprender.
+Londres, Paris, Tóquio, Dubai, Nova York, Cidade do Cabo, Rio de Janeiro, Cairo, Mumbai, Roma, Sydney, Lagos, Singapura e Mônaco. Cada cidade tem seu pano, seu cartão-postal e suas tacadas especiais para aprender.
 
 FÍSICA DE VERDADE, NÃO ANIMAÇÃO
 Cada tacada se comporta como numa mesa de verdade: o efeito para trás, para frente e lateral muda cada rebote, as tabelas seguram a bola, e uma bola um pouco fora da linha dança na boca da caçapa. O replay em câmera lenta mostra exatamente como sua melhor tacada entrou.
@@ -184,7 +184,7 @@ DAILY SHOT: DER STOSS DES TAGES
 Jeden Tag dieselbe Aufstellung für alle Spieler weltweit. Wer die wenigsten Stöße braucht, gewinnt.
 
 VIERZEHN STÄDTE, EIN MILLIARDEN-TISCH
-Lagos, London, Paris, Tokio, Dubai, New York, Kapstadt, Rio de Janeiro, Kairo, Mumbai, Rom, Sydney, Singapur und Monaco. Jede Stadt hat ihr eigenes Tuch, ihr eigenes Wahrzeichen und eigene Trickstöße zum Lernen.
+London, Paris, Tokio, Dubai, New York, Kapstadt, Rio de Janeiro, Kairo, Mumbai, Rom, Sydney, Lagos, Singapur und Monaco. Jede Stadt hat ihr eigenes Tuch, ihr eigenes Wahrzeichen und eigene Trickstöße zum Lernen.
 
 PHYSIK STATT ANIMATION
 Jeder Stoß verhält sich wie auf echtem Tuch: Rückläufer, Nachläufer und Seiteneffet verändern jeden Abpraller, die Banden greifen, und eine nicht ganz genau gespielte Kugel klappert in der Tasche. Die Zeitlupen-Wiederholung zeigt genau, wie die Kugel bei deinem besten Stoß gefallen ist.
@@ -227,7 +227,7 @@ DAILY SHOT: IL COLPO DEL GIORNO
 Ogni giorno la stessa disposizione per tutti i giocatori del mondo. Vince chi usa meno colpi.
 
 QUATTORDICI CITTÀ, UN TAVOLO DA UN MILIARDO
-Lagos, Londra, Parigi, Tokyo, Dubai, New York, Città del Capo, Rio de Janeiro, Il Cairo, Mumbai, Roma, Sydney, Singapore e Monaco. Ogni città ha il suo panno, il suo monumento e i suoi colpi spettacolari da imparare.
+Londra, Parigi, Tokyo, Dubai, New York, Città del Capo, Rio de Janeiro, Il Cairo, Mumbai, Roma, Sydney, Lagos, Singapore e Monaco. Ogni città ha il suo panno, il suo monumento e i suoi colpi spettacolari da imparare.
 
 FISICA, NON ANIMAZIONE
 Ogni colpo si comporta come su un panno vero: gli effetti a rientrare, a seguire e laterali cambiano ogni rimbalzo, le sponde fanno presa, e una bilia colpita appena fuori linea balla sull'imbocco della buca. Il replay al rallentatore mostra esattamente come è entrato il tuo colpo migliore.
@@ -270,7 +270,7 @@ DAILY SHOT: GÜNÜN VURUŞU
 Her gün dünyadaki tüm oyuncular için aynı dizilim. En az vuruşla bitiren kazanır.
 
 ON DÖRT ŞEHİR, BİR MİLYARLIK MASA
-Lagos, Londra, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Kahire, Mumbai, Roma, Sidney, Singapur ve Monako. Her şehrin kendi çuhası, kendi simgesi ve öğrenilecek kendi şov vuruşları var.
+Londra, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Kahire, Mumbai, Roma, Sidney, Lagos, Singapur ve Monako. Her şehrin kendi çuhası, kendi simgesi ve öğrenilecek kendi şov vuruşları var.
 
 ANİMASYON DEĞİL, FİZİK
 Her vuruş gerçek bir masadaki gibi davranır: geri, ileri ve yan falso her sekmeyi değiştirir, bantlar topu tutar ve çizgisinden hafifçe sapan top cebin ağzında takılır. Ağır çekim tekrar, en iyi vuruşunun nasıl girdiğini tam olarak gösterir.
@@ -313,7 +313,7 @@ DAILY SHOT: PUKULAN HARI INI
 Susunan bola yang sama untuk semua pemain di dunia setiap hari. Yang paling sedikit memukul, dia yang menang.
 
 EMPAT BELAS KOTA, SATU MEJA SEMILIAR
-Lagos, London, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Kairo, Mumbai, Roma, Sydney, Singapura, dan Monako. Setiap kota punya kain meja, ikon, dan pukulan trik sendiri untuk dipelajari.
+London, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Kairo, Mumbai, Roma, Sydney, Lagos, Singapura, dan Monako. Setiap kota punya kain meja, ikon, dan pukulan trik sendiri untuk dipelajari.
 
 FISIKA, BUKAN ANIMASI
 Setiap pukulan bergerak seperti di meja sungguhan: efek tarik, dorong, dan samping mengubah setiap pantulan, bantalan meja mencengkeram, dan bola yang sedikit meleset bergetar di mulut lubang. Tayangan ulang gerak lambat menunjukkan persis bagaimana pukulan terbaikmu masuk.
@@ -356,7 +356,7 @@ DAILY SHOT: ضربة اليوم
 ترتيب الكرات نفسه لكل اللاعبين في العالم كل يوم. يفوز صاحب أقل عدد من الضربات.
 
 أربع عشرة مدينة وطاولة المليار
-لاغوس ولندن وباريس وطوكيو ودبي ونيويورك وكيب تاون وريو دي جانيرو والقاهرة ومومباي وروما وسيدني وسنغافورة وموناكو. لكل مدينة قماشها ومعلمها الشهير وضرباتها الاستعراضية التي تتعلمها.
+لندن وباريس وطوكيو ودبي ونيويورك وكيب تاون وريو دي جانيرو والقاهرة ومومباي وروما وسيدني ولاغوس وسنغافورة وموناكو. لكل مدينة قماشها ومعلمها الشهير وضرباتها الاستعراضية التي تتعلمها.
 
 فيزياء حقيقية لا رسوم متحركة
 كل ضربة تتصرف كما على طاولة حقيقية: الدوران الخلفي والأمامي والجانبي يغيّر كل ارتداد، والحواف تمسك الكرة، والكرة المضروبة بانحراف بسيط ترتجّ عند فم الجيب. وتُظهر الإعادة بالحركة البطيئة كيف دخلت أفضل ضرباتك بالضبط.
@@ -399,7 +399,7 @@ DAILY SHOT: УДАР ДНЯ
 Каждый день одна и та же расстановка для всех игроков мира. Побеждает тот, кто сделает меньше ударов.
 
 ЧЕТЫРНАДЦАТЬ ГОРОДОВ, ОДИН СТОЛ НА МИЛЛИАРД
-Лагос, Лондон, Париж, Токио, Дубай, Нью-Йорк, Кейптаун, Рио-де-Жанейро, Каир, Мумбаи, Рим, Сидней, Сингапур и Монако. В каждом городе своё сукно, своя достопримечательность и свои трюковые удары.
+Лондон, Париж, Токио, Дубай, Нью-Йорк, Кейптаун, Рио-де-Жанейро, Каир, Мумбаи, Рим, Сидней, Лагос, Сингапур и Монако. В каждом городе своё сукно, своя достопримечательность и свои трюковые удары.
 
 ФИЗИКА, А НЕ АНИМАЦИЯ
 Каждый удар ведёт себя как на настоящем сукне: оттяжка, накат и боковой винт меняют каждый отскок, борта цепляют шар, а шар, пущенный чуть мимо линии, дребезжит в губках лузы. Замедленный повтор показывает, как именно залетел ваш лучший удар.

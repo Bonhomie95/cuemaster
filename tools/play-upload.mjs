@@ -3,12 +3,13 @@
 //
 //   node tools/play-upload.mjs <service-account.json> [--bundle artifacts/release/x.aab] [--skip-products]
 //   node tools/play-upload.mjs <service-account.json> --bundle x.aab --internal-only
-//   node tools/play-upload.mjs <service-account.json> --listings-only
+//   node tools/play-upload.mjs <service-account.json> --listings-only [--images]
 //
 // --internal-only puts the bundle on the internal testing track and touches nothing else, so a
 // release that is in review on production stays exactly as submitted.
 // --listings-only sends the store text (English and the translations in play-listings.mjs) and
-// nothing else. Send it after a review has finished: changes sent during one restart it.
+// nothing else; with --images it also replaces the icon, feature graphic and screenshots from
+// artifacts/store-listing. Send it after a review has finished: changes sent during one restart it.
 //
 // The service account must be added under Play Console → Users and permissions with access to
 // the app. Re-running is safe: listings and products are overwritten, images are replaced.
@@ -21,6 +22,8 @@ import { fileURLToPath } from "node:url";
 import TRANSLATIONS from "./play-listings.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const VERSION = JSON.parse(readFileSync(join(root, "mobile/app.json"), "utf8"))
+  .expo.version;
 const PKG = "com.bonhomie.cuemaster";
 const LANG = "en-US";
 const args = process.argv.slice(2);
@@ -128,7 +131,7 @@ THE DAILY SHOT
 One layout for every player in the world each day. Fewest shots wins.
 
 FOURTEEN CITIES, ONE BILLION-COIN TABLE
-Lagos, London, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Cairo, Mumbai, Rome, Sydney, Singapore and Monaco. Each city has its own felt, its own landmark and its own trick shots to learn.
+London, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Cairo, Mumbai, Rome, Sydney, Lagos, Singapore and Monaco. Each city has its own felt, its own landmark and its own trick shots to learn.
 
 PHYSICS, NOT ANIMATION
 Every shot behaves the way it would on the felt: draw, follow and side spin change each rebound, cushions grip, and a ball struck slightly off line rattles in the jaws. Slow-motion instant replay shows exactly how your best shot went in.
@@ -223,8 +226,10 @@ if (!args.includes("--products-only")) {
   const edit = await call("POST", `${API}/edits`, {});
   const E = `${API}/edits/${edit.id}`;
   console.log("edit", edit.id);
-  if (listingsOnly) await pushText(E);
-  else if (!internalOnly) await pushListing(E, edit.id);
+  if (listingsOnly) {
+    await pushText(E);
+    if (args.includes("--images")) await pushImages(edit.id);
+  } else if (!internalOnly) await pushListing(E, edit.id);
   if (bundle) {
     let up;
     try {
@@ -244,7 +249,7 @@ if (!args.includes("--products-only")) {
     }
     console.log("bundle versionCode", up.versionCode);
     const release = {
-      name: "1.0.0 (" + up.versionCode + ")",
+      name: `${VERSION} (${up.versionCode})`,
       versionCodes: [String(up.versionCode)],
       releaseNotes: [
         {
@@ -291,6 +296,10 @@ async function pushListing(E, editId) {
   await pushText(E);
   await call("PATCH", `${E}/details`, DETAILS);
   console.log("details ok");
+  await pushImages(editId);
+}
+async function pushImages(editId) {
+  const E = `${API}/edits/${editId}`;
   for (const [type, files] of Object.entries(IMAGES)) {
     await call("DELETE", `${E}/listings/${LANG}/${type}`);
     for (const f of files) {
