@@ -19,6 +19,15 @@ import { Press, Enter, CountUp, Pulse, Tap } from "./motion";
 import { celebrate, defeat } from "./feedback";
 import { sfx } from "./sound";
 import { afterWin } from "./rating";
+import { session } from "../game/session";
+import {
+  CHAT,
+  GOOD_GAME,
+  GOOD_SHOT,
+  OOPS,
+  RIVAL_CHAT,
+  rivalReply,
+} from "../game/chat";
 
 /**
  * The moments around a match: the VS card before the break, the result after the last ball,
@@ -592,6 +601,63 @@ export function EmoteBar({
       </Modal>
     </View>
   );
+}
+/**
+ * Quick chat with the computer, as with a house player online: the player's line pops up, and
+ * the rival remarks on a run of pots, on its own foul and at the end of the rack, or answers now
+ * and then. Nothing here reaches the match record.
+ */
+export function useRivalChat(active: boolean) {
+  const [bubble, setBubble] = useState<{
+    mine: boolean;
+    text: string;
+    at: number;
+  } | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const lastLine = useRef(0);
+  const shooter = useRef<number | null>(null);
+  const rival = (id: number, ms: number) =>
+    timers.current.push(
+      setTimeout(() => {
+        if (Date.now() - lastLine.current < 6000) return;
+        lastLine.current = Date.now();
+        setBubble({ mine: false, text: CHAT[id], at: Date.now() });
+      }, ms),
+    );
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const running = session.running && !session.replaying,
+    finished = session.progress.finished;
+  useEffect(() => {
+    if (!active) return;
+    if (running) {
+      shooter.current = session.progress.turn;
+      return;
+    }
+    const who = shooter.current,
+      p = session.progress;
+    shooter.current = null;
+    if (
+      who === 0 &&
+      p.shotPots.length >= 2 &&
+      Math.random() < RIVAL_CHAT.goodShot
+    )
+      rival(GOOD_SHOT, 1200);
+    if (who === 1 && (p.scratch || !!p.foul) && Math.random() < RIVAL_CHAT.oops)
+      rival(OOPS, 900);
+  }, [active, running]);
+  useEffect(() => {
+    if (active && finished && Math.random() < RIVAL_CHAT.goodGame)
+      rival(GOOD_GAME, 2500);
+  }, [active, finished]);
+  return {
+    bubble,
+    say(id: number) {
+      setBubble({ mine: true, text: CHAT[id], at: Date.now() });
+      const [low, high] = RIVAL_CHAT.replyMs;
+      if (Math.random() < RIVAL_CHAT.reply)
+        rival(rivalReply(id), low + Math.random() * (high - low));
+    },
+  };
 }
 /** A speech bubble that pops in under a player card and fades after a few seconds. */
 export function EmoteBubble({

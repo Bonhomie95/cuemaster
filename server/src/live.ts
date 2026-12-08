@@ -10,7 +10,22 @@ import { localWinner } from "../../mobile/src/game/localMatch";
 import { cueById } from "../../mobile/src/game/cues";
 import { venues, venueLock, levelOf } from "./catalog";
 import { crateAwardStage, publicCrate } from "./rewards";
-import { ensureHouse, pickHouse, houseTurn, HOUSE, between } from "./house";
+import {
+  ensureHouse,
+  pickHouse,
+  houseTurn,
+  houseAim,
+  HOUSE,
+  between,
+} from "./house";
+import {
+  EMOTES,
+  EMOJIS,
+  GOOD_SHOT,
+  OOPS,
+  GOOD_GAME,
+  rivalReply,
+} from "../../mobile/src/game/chat";
 import { formSkill, type CpuStyle } from "../../mobile/src/game/cpu";
 import { RULES_KNOWN } from "../../mobile/src/game/progress";
 import { piggyDeposit } from "./store";
@@ -27,21 +42,6 @@ import { piggyDeposit } from "./store";
  * main thread (a few milliseconds each). Past a few hundred concurrent tables, move simulation
  * to the referee workers and the queues to a shared store.
  */
-export const EMOTES = [
-  "Good shot!",
-  "Nice try",
-  "Well played",
-  "Oops!",
-  "Thinking…",
-  "Good game",
-];
-/**
- * Emoji reactions, sent after the lines in the welcome so older apps (which list only `emotes`)
- * keep their menu as it was. Their ids follow on from the lines.
- */
-export const EMOJIS = ["👍", "👏", "😂", "😮", "😅", "🔥", "😎", "🎱"];
-const GOOD_GAME = EMOTES.indexOf("Good game"),
-  THUMBS_UP = EMOTES.length;
 export const TROPHIES = { win: 24, loss: 16 };
 export const ONLINE_XP = { win: 40, loss: 15 };
 /** How long a dropped player has to come back before the match is theirs to lose. */
@@ -395,22 +395,24 @@ export function installLive(
       turnSeconds(m) * 1000 - 2500,
     );
     const delay = animationMs + think;
-    if (action.t === "shot") {
-      const start = s.angle + (Math.random() - 0.5) * 0.5;
-      for (let k = 1; k <= 4; k++)
-        houseLater(house, delay - 1500 + k * 350, () => {
+    if (action.t === "shot")
+      // The phone never re-aims for the house, so its cue rests on the last shot struck.
+      for (const step of houseAim(
+        s.lastShot?.angle ?? s.angle,
+        action,
+        animationMs + 200,
+        delay,
+      ))
+        houseLater(house, step.at, () => {
           if (m.ended) return;
-          const t = k / 4;
           send(m.seats[1 - i].conn, {
             t: "aim",
-            angle: start + (action.angle - start) * t,
-            power:
-              k === 4 ? action.power * 0.9 : k === 3 ? action.power * 0.4 : 0,
+            angle: step.angle,
+            power: step.power,
             side: action.side,
             top: action.top,
           });
         });
-    }
     houseLater(house, delay, () => {
       if (!m.ended && s.progress.turn === i) apply(m, i, action, false);
     });
@@ -423,7 +425,7 @@ export function installLive(
     house.timers.forEach(clearTimeout);
     house.timers = [];
     if (Math.random() < HOUSE.emote.goodGame)
-      houseLater(house, revealMs + 1500, () => houseSay(m, i, 5));
+      houseLater(house, revealMs + 1500, () => houseSay(m, i, GOOD_GAME));
     const stillHere = () =>
       !house.left &&
       !m.rematch.has(1 - i) &&
@@ -613,7 +615,7 @@ export function installLive(
         Math.random() < HOUSE.emote.goodShot
       )
         houseLater(m.seats[h].house!, animationMs + 1200, () =>
-          houseSay(m, h, 0),
+          houseSay(m, h, GOOD_SHOT),
         );
       if (
         a.t === "shot" &&
@@ -622,7 +624,7 @@ export function installLive(
         Math.random() < HOUSE.emote.oops
       )
         houseLater(m.seats[h].house!, animationMs + 900, () =>
-          houseSay(m, h, 3),
+          houseSay(m, h, OOPS),
         );
       driveHouse(m, animationMs);
     }
@@ -990,11 +992,7 @@ export function installLive(
         const listener = match.seats[1 - seat].house;
         if (listener && !listener.left && Math.random() < HOUSE.emote.reply)
           houseLater(listener, between(HOUSE.emote.replyMs), () =>
-            houseSay(
-              match,
-              1 - seat,
-              m.id === GOOD_GAME ? GOOD_GAME : THUMBS_UP,
-            ),
+            houseSay(match, 1 - seat, rivalReply(m.id)),
           );
         break;
       case "resign":

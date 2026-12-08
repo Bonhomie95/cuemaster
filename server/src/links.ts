@@ -56,7 +56,7 @@ ${stores(code)}
   });
   app.get("/play", (_req, res) =>
     res.type("html").send(
-      page(`<h1>Start in Lagos. Finish in Monaco.</h1>
+      page(`<h1>The world is your table.</h1>
 <p>14 cities. A billion-coin final table.</p>${stores()}`),
     ),
   );

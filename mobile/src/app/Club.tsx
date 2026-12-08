@@ -97,7 +97,7 @@ const ENTRY_MS = 1500;
 /** One line under the entry screen's spinner, drawn per launch like its background. */
 const TIPS = [
   "Win in one city to open the next.",
-  "Monaco's table costs a billion coins. Every run starts in Lagos.",
+  "The last table costs a billion coins. Win your way there.",
   "Your flag sits beside your name at every table.",
 ];
 const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
@@ -1174,7 +1174,7 @@ function ClubBody() {
           <Text style={u.logoLarge}>
             CUE<Text style={{ color: "#e8c589" }}>MASTER</Text>
           </Text>
-          <Text style={u.kicker}>FROM LAGOS TO MONACO</Text>
+          <Text style={u.kicker}>THE WORLD IS YOUR TABLE</Text>
           {boot ? (
             <>
               <ActivityIndicator color="#dfbd7a" style={{ marginTop: 35 }} />
@@ -1203,9 +1203,7 @@ function ClubBody() {
         </LinearGradient>
       </ImageBackground>
     );
-  const cities = catalog?.venues.length || 14,
-    first = catalog?.venues[0]?.name || "Lagos",
-    last = catalog?.venues.at(-1)?.name || "Monaco";
+  const cities = catalog?.venues.length || 14;
   // A phone playing a real rack fills the welcome screen's right side when it fits beside the text.
   const phoneWidth = Math.min(
     480,
@@ -1254,7 +1252,7 @@ function ClubBody() {
                 accessibilityRole="header"
                 style={[u.welcomeTitle, compact && u.welcomeTitleCompact]}
               >
-                Start in {first}.{"\n"}Finish in {last}.
+                The world is{"\n"}your table.
               </Text>
               <Text style={u.welcomeKicker}>
                 {cities} CITIES · A BILLION-COIN FINAL TABLE

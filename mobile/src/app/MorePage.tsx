@@ -93,7 +93,7 @@ export default function MorePage({
     {
       id: "tables",
       title: "Tables",
-      detail: "Lagos to Monaco",
+      detail: "14 world cities",
       icon: "grid",
       accent: "#3fd0d8",
     },

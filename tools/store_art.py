@@ -15,7 +15,7 @@ BOLD = "/System/Library/Fonts/Supplemental/Arial Black.ttf"
 SEMI = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 PICKS = [
     ("01-home", "Pool, your way", "Online, friends, computer rivals and practice"),
-    ("06b-venues", "From Lagos to Monaco", "14 cities, up to a billion-coin table"),
+    ("06b-venues", "The world is your table", "14 cities, up to a billion-coin table"),
     ("09-online-break", "Spin it. Bank it. Sink it.", "Every cushion and spin plays out on the cloth"),
     ("08-vs-online", "Play the world", "1 vs 1 online. The winner takes the pot"),
     ("10-victory", "Win coins, crates, trophies", "Every win seals a reward crate"),

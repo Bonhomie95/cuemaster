@@ -5,8 +5,8 @@ export default {
   "fr-FR": {
     title: "CueMaster : Billard Pool 3D",
     shortDescription:
-      "Billard 8-ball de Lagos à Monaco : hissez-vous jusqu'à la table du milliard.",
-    fullDescription: `Commencez à Lagos. Finissez à Monaco. CueMaster, c'est du billard 3D dans quatorze vraies villes, chacune avec sa table, son monument et ses coups spéciaux. Les pièces ne suffisent pas pour ouvrir la ville suivante : il faut d'abord y gagner, et l'ascension s'achève à une table de Monaco dont l'entrée coûte un milliard de pièces.
+      "Billard 8-ball autour du monde : hissez-vous jusqu'à la table du milliard.",
+    fullDescription: `Le monde est votre table. CueMaster, c'est du billard 3D dans quatorze vraies villes, chacune avec sa table, son monument et ses coups spéciaux. Les pièces ne suffisent pas pour ouvrir la ville suivante : il faut d'abord y gagner, et l'ascension s'achève à une table de Monaco dont l'entrée coûte un milliard de pièces.
 
 DAILY SHOT : LE COUP DU JOUR
 Chaque jour, la même position pour tous les joueurs du monde. Celui qui joue le moins de coups l'emporte.
@@ -48,8 +48,8 @@ Achats intégrés facultatifs. Vidéos récompensées facultatives. Les pièces 
   "es-419": {
     title: "CueMaster: Billar Pool 3D",
     shortDescription:
-      "Pool de bola 8 de Lagos a Mónaco: gana y sube hasta la mesa de mil millones.",
-    fullDescription: `Empieza en Lagos. Termina en Mónaco. CueMaster es pool en 3D por catorce ciudades reales, cada una con su mesa, su monumento y sus tiros de fantasía. Las monedas no bastan para abrir la siguiente ciudad: primero tienes que ganar ahí, y el ascenso termina en una mesa de Mónaco cuya entrada cuesta mil millones de monedas.
+      "Pool de bola 8 por todo el mundo: gana y sube hasta la mesa de mil millones.",
+    fullDescription: `El mundo es tu mesa. CueMaster es pool en 3D por catorce ciudades reales, cada una con su mesa, su monumento y sus tiros de fantasía. Las monedas no bastan para abrir la siguiente ciudad: primero tienes que ganar ahí, y el ascenso termina en una mesa de Mónaco cuya entrada cuesta mil millones de monedas.
 
 DAILY SHOT: EL TIRO DEL DÍA
 Cada día, la misma posición para todos los jugadores del mundo. Gana quien use menos tiros.
@@ -91,8 +91,8 @@ Compras opcionales dentro de la app. Videos con recompensa opcionales. Las moned
   "es-ES": {
     title: "CueMaster: Billar Pool 3D",
     shortDescription:
-      "Pool de bola 8 de Lagos a Mónaco: gana y sube hasta la mesa de mil millones.",
-    fullDescription: `Empieza en Lagos. Termina en Mónaco. CueMaster es pool en 3D por catorce ciudades reales, cada una con su mesa, su monumento y sus tiros de fantasía. Las monedas no bastan para abrir la siguiente ciudad: primero tienes que ganar allí, y el ascenso termina en una mesa de Mónaco cuya entrada cuesta mil millones de monedas.
+      "Pool de bola 8 por todo el mundo: gana y sube hasta la mesa de mil millones.",
+    fullDescription: `El mundo es tu mesa. CueMaster es pool en 3D por catorce ciudades reales, cada una con su mesa, su monumento y sus tiros de fantasía. Las monedas no bastan para abrir la siguiente ciudad: primero tienes que ganar allí, y el ascenso termina en una mesa de Mónaco cuya entrada cuesta mil millones de monedas.
 
 DAILY SHOT: EL TIRO DEL DÍA
 Cada día, la misma posición para todos los jugadores del mundo. Gana quien use menos tiros.
@@ -134,8 +134,8 @@ Compras opcionales dentro de la app. Vídeos con recompensa opcionales. Las mone
   "pt-BR": {
     title: "CueMaster: Sinuca e Bilhar 3D",
     shortDescription:
-      "Sinuca bola 8 de Lagos a Mônaco: vença até chegar à mesa de 1 bilhão de moedas.",
-    fullDescription: `Comece em Lagos. Termine em Mônaco. CueMaster é sinuca em 3D em catorze cidades reais, cada uma com sua mesa, seu cartão-postal e suas tacadas especiais. Moedas não bastam para abrir a próxima cidade: primeiro você precisa vencer lá, e a escalada termina numa mesa em Mônaco com entrada de um bilhão de moedas.
+      "Sinuca bola 8 pelo mundo: vença até chegar à mesa de 1 bilhão de moedas.",
+    fullDescription: `O mundo é a sua mesa. CueMaster é sinuca em 3D em catorze cidades reais, cada uma com sua mesa, seu cartão-postal e suas tacadas especiais. Moedas não bastam para abrir a próxima cidade: primeiro você precisa vencer lá, e a escalada termina numa mesa em Mônaco com entrada de um bilhão de moedas.
 
 DAILY SHOT: A TACADA DO DIA
 Todo dia, a mesma posição para todos os jogadores do mundo. Vence quem usar menos tacadas.
@@ -177,8 +177,8 @@ Compras opcionais no app. Vídeos com recompensa opcionais. Moedas e rubis são 
   "de-DE": {
     title: "CueMaster: 3D Billard Pool",
     shortDescription:
-      "8-Ball-Pool von Lagos bis Monaco: Spiel dich hoch bis zum Milliarden-Tisch.",
-    fullDescription: `Start in Lagos. Ziel in Monaco. CueMaster ist 3D-Pool in vierzehn echten Städten, jede mit eigenem Tisch, eigenem Wahrzeichen und eigenen Trickstößen. Münzen allein schalten die nächste Stadt nicht frei: Du musst dort erst gewinnen, und der Aufstieg endet an einem Tisch in Monaco, an dem der Eintritt eine Milliarde Münzen kostet.
+      "8-Ball-Pool rund um die Welt: Spiel dich hoch bis zum Milliarden-Tisch.",
+    fullDescription: `Die Welt ist dein Tisch. CueMaster ist 3D-Pool in vierzehn echten Städten, jede mit eigenem Tisch, eigenem Wahrzeichen und eigenen Trickstößen. Münzen allein schalten die nächste Stadt nicht frei: Du musst dort erst gewinnen, und der Aufstieg endet an einem Tisch in Monaco, an dem der Eintritt eine Milliarde Münzen kostet.
 
 DAILY SHOT: DER STOSS DES TAGES
 Jeden Tag dieselbe Aufstellung für alle Spieler weltweit. Wer die wenigsten Stöße braucht, gewinnt.
@@ -220,8 +220,8 @@ Optionale In-App-Käufe. Optionale Belohnungsvideos. Münzen und Rubine sind vir
   "it-IT": {
     title: "CueMaster: Biliardo Pool 3D",
     shortDescription:
-      "Pool palla 8 da Lagos a Monaco: vinci e sali fino al tavolo da un miliardo.",
-    fullDescription: `Parti da Lagos. Arriva nel Principato di Monaco. CueMaster è biliardo pool in 3D in quattordici città vere, ognuna con il suo tavolo, il suo monumento e i suoi colpi spettacolari. Le monete da sole non aprono la città successiva: prima devi vincere lì, e la scalata finisce a un tavolo di Monaco dove l'ingresso costa un miliardo di monete.
+      "Pool palla 8 in giro per il mondo: vinci e sali fino al tavolo da un miliardo.",
+    fullDescription: `Il mondo è il tuo tavolo. CueMaster è biliardo pool in 3D in quattordici città vere, ognuna con il suo tavolo, il suo monumento e i suoi colpi spettacolari. Le monete da sole non aprono la città successiva: prima devi vincere lì, e la scalata finisce a un tavolo di Monaco dove l'ingresso costa un miliardo di monete.
 
 DAILY SHOT: IL COLPO DEL GIORNO
 Ogni giorno la stessa disposizione per tutti i giocatori del mondo. Vince chi usa meno colpi.
@@ -263,8 +263,8 @@ Acquisti in-app facoltativi. Video con premio facoltativi. Monete e rubini sono 
   "tr-TR": {
     title: "CueMaster: 3D Bilardo Pool",
     shortDescription:
-      "Lagos'tan Monako'ya 8 top bilardo: milyarlık masaya kadar kazanarak yüksel.",
-    fullDescription: `Lagos'ta başla. Monako'da bitir. CueMaster, on dört gerçek şehirde 3D bilardo: her şehrin kendi masası, kendi simgesi ve kendi şov vuruşları var. Sonraki şehri açmak için jeton yetmez: önce orada kazanmalısın ve tırmanış, girişi bir milyar jeton olan Monako masasında biter.
+      "Dünya turunda 8 top bilardo: milyarlık masaya kadar kazanarak yüksel.",
+    fullDescription: `Dünya senin masan. CueMaster, on dört gerçek şehirde 3D bilardo: her şehrin kendi masası, kendi simgesi ve kendi şov vuruşları var. Sonraki şehri açmak için jeton yetmez: önce orada kazanmalısın ve tırmanış, girişi bir milyar jeton olan Monako masasında biter.
 
 DAILY SHOT: GÜNÜN VURUŞU
 Her gün dünyadaki tüm oyuncular için aynı dizilim. En az vuruşla bitiren kazanır.
@@ -306,8 +306,8 @@ Oyun İngilizcedir.
   id: {
     title: "CueMaster: Biliar Pool 3D",
     shortDescription:
-      "Biliar 8 ball dari Lagos ke Monako: terus menang sampai meja 1 miliar koin.",
-    fullDescription: `Mulai di Lagos. Selesai di Monako. CueMaster adalah biliar pool 3D di empat belas kota nyata, masing-masing dengan meja, ikon kota, dan pukulan triknya sendiri. Koin saja tidak cukup untuk membuka kota berikutnya: kamu harus menang di sana dulu, dan perjalanan berakhir di meja Monako dengan biaya masuk satu miliar koin.
+      "Biliar 8 ball keliling dunia: terus menang sampai meja 1 miliar koin.",
+    fullDescription: `Dunia adalah mejamu. CueMaster adalah biliar pool 3D di empat belas kota nyata, masing-masing dengan meja, ikon kota, dan pukulan triknya sendiri. Koin saja tidak cukup untuk membuka kota berikutnya: kamu harus menang di sana dulu, dan perjalanan berakhir di meja Monako dengan biaya masuk satu miliar koin.
 
 DAILY SHOT: PUKULAN HARI INI
 Susunan bola yang sama untuk semua pemain di dunia setiap hari. Yang paling sedikit memukul, dia yang menang.
@@ -349,8 +349,8 @@ Pembelian dalam aplikasi bersifat opsional. Video berhadiah opsional. Koin dan r
   ar: {
     title: "CueMaster: بلياردو 3D",
     shortDescription:
-      "بلياردو الكرة 8 من لاغوس إلى موناكو: انتصر حتى تصل إلى طاولة المليار.",
-    fullDescription: `ابدأ في لاغوس وانتهِ في موناكو. CueMaster لعبة بلياردو ثلاثية الأبعاد في أربع عشرة مدينة حقيقية، لكل منها طاولتها ومعلمها الشهير وضرباتها الاستعراضية. العملات وحدها لا تفتح المدينة التالية: عليك أن تفوز فيها أولًا، وينتهي الصعود عند طاولة في موناكو رسوم دخولها مليار عملة.
+      "بلياردو الكرة 8 حول العالم: انتصر حتى تصل إلى طاولة المليار.",
+    fullDescription: `العالم طاولتك. CueMaster لعبة بلياردو ثلاثية الأبعاد في أربع عشرة مدينة حقيقية، لكل منها طاولتها ومعلمها الشهير وضرباتها الاستعراضية. العملات وحدها لا تفتح المدينة التالية: عليك أن تفوز فيها أولًا، وينتهي الصعود عند طاولة في موناكو رسوم دخولها مليار عملة.
 
 DAILY SHOT: ضربة اليوم
 ترتيب الكرات نفسه لكل اللاعبين في العالم كل يوم. يفوز صاحب أقل عدد من الضربات.
@@ -392,8 +392,8 @@ DAILY SHOT: ضربة اليوم
   "ru-RU": {
     title: "CueMaster: Бильярд Пул 3D",
     shortDescription:
-      "Пул «восьмёрка» от Лагоса до Монако: пробейтесь к столу на миллиард монет.",
-    fullDescription: `Начните в Лагосе. Финишируйте в Монако. CueMaster — это 3D-пул в четырнадцати настоящих городах, у каждого свой стол, своя достопримечательность и свои трюковые удары. Одних монет мало, чтобы открыть следующий город: сначала нужно там победить, а восхождение заканчивается за столом в Монако со входом в миллиард монет.
+      "Пул «восьмёрка» по всему миру: пробейтесь к столу на миллиард монет.",
+    fullDescription: `Весь мир — ваш стол. CueMaster — это 3D-пул в четырнадцати настоящих городах, у каждого свой стол, своя достопримечательность и свои трюковые удары. Одних монет мало, чтобы открыть следующий город: сначала нужно там победить, а восхождение заканчивается за столом в Монако со входом в миллиард монет.
 
 DAILY SHOT: УДАР ДНЯ
 Каждый день одна и та же расстановка для всех игроков мира. Побеждает тот, кто сделает меньше ударов.

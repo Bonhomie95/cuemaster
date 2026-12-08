@@ -256,17 +256,18 @@ Play. The server enforces "once per account" for the starter pack and "this seas
 ## Store text
 
 - **Name (both):** `CueMaster: 3D Pool Billiards`
-- **Play short description:** `8-ball pool from Lagos to Monaco: win your way up to the billion-coin table.`
-- **App Store subtitle:** `Pool from Lagos to Monaco` (changed 14 Nov after a 4.3(a) rejection: no "8 ball" in the subtitle)
+- **Motto:** `The world is your table` (8 Dec, the owner's call: the game is for the world, so no copy leads with one city or country; it replaced "From Lagos to Monaco" everywhere)
+- **Play short description:** `8-ball pool around the world: win your way up to the billion-coin table.`
+- **App Store subtitle:** `Pool: the world is your table` (from the next version; 1.0 went to review with "Pool from Lagos to Monaco". Never "8 ball" in the subtitle: a 4.3(a) rejection on 14 Nov)
 - **App Store keywords:** `pool,cue,billiards,snooker,multiplayer,friends,trick,shot,spin,offline,daily,league,cities,physics`
-- **App Store promotional text:** `Fourteen landmark tables from Lagos to Monaco, a Daily Shot everyone plays on the same layout, and online racks refereed by the server. Physics built from scratch.`
+- **App Store promotional text:** `Fourteen landmark tables around the world, a Daily Shot everyone plays on the same layout, and online racks refereed by the server. Physics built from scratch.`
 - **Category:** Games → Sports (App Store secondary: Board)
 - **Never** use another game's name (such as "8 Ball Pool") in store text.
 
 **Full description (both stores; Play still shows the 11 Nov wording until the next `tools/play-upload.mjs` run):**
 
 ```
-Start in Lagos. Finish in Monaco. CueMaster is 3D pool across fourteen real cities, each with its own table, landmark and trick shots. Coins alone do not open the next city: you have to win there first, and the climb ends at a Monaco table where the entry is a billion coins.
+The world is your table. CueMaster is 3D pool across fourteen real cities, each with its own table, landmark and trick shots. Coins alone do not open the next city: you have to win there first, and the climb ends at a Monaco table where the entry is a billion coins.
 
 THE DAILY SHOT
 One layout for every player in the world each day. Fewest shots wins.

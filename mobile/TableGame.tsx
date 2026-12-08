@@ -48,12 +48,14 @@ import {
   ResultView,
   EmoteBar,
   EmoteBubble,
+  useRivalChat,
   AwayBanner,
   Tutorial,
 } from "./src/app/MatchOverlays";
 /** A finished paid rack, as the server settled it. */
 export type MatchResult = ResultView;
-import { groupOf, RULES } from "./src/game/progress";
+import { groupOf } from "./src/game/progress";
+import { CHAT, EMOTES } from "./src/game/chat";
 import { ballColors } from "./src/render/textures";
 const C = {
   bg: "#081e30",
@@ -831,15 +833,21 @@ function ClockRing({
     </Animated.View>
   );
 }
-function GroupAnnouncement() {
-  const group = session.progress.groups[0];
-  const [shown, setShown] = useState<typeof group>(null);
+/**
+ * A call-out under the top bar that fades on its own. A match says only what the moment
+ * needs: the player's group, a clock running out, a shot refused for want of a call.
+ * `stamp` is when the event happened (0: never), so the same words can show again and an old
+ * one stays quiet; without one, the words show whenever they change.
+ */
+function Announcement({ text, stamp }: { text: string; stamp?: number }) {
+  const [shown, setShown] = useState("");
   const motion = React.useRef(new Animated.Value(0)).current;
   useEffect(() => {
     motion.stopAnimation();
     motion.setValue(0);
-    setShown(group);
-    if (!group) return;
+    const fresh = stamp === undefined || Date.now() - stamp < 1500;
+    setShown(fresh ? text : "");
+    if (!text || !fresh) return;
     const animation = Animated.sequence([
       Animated.timing(motion, {
         toValue: 1,
@@ -854,10 +862,10 @@ function GroupAnnouncement() {
       }),
     ]);
     animation.start(({ finished }) => {
-      if (finished) setShown(null);
+      if (finished) setShown("");
     });
     return () => animation.stop();
-  }, [group, motion]);
+  }, [text, stamp, motion]);
   if (!shown) return null;
   return (
     <Animated.View
@@ -894,7 +902,7 @@ function GroupAnnouncement() {
           letterSpacing: 2,
         }}
       >
-        YOU ARE {shown.toUpperCase()}
+        {shown}
       </Text>
     </Animated.View>
   );
@@ -920,6 +928,25 @@ function Game({
   const insets = useSafeAreaInsets();
   useSyncExternalStore(session.subscribe, session.snapshot);
   useSyncExternalStore(online.subscribe, online.snapshot);
+  // Quick chat reaches every rival: the server relays it online, the computer answers here.
+  const rivalChat = useRivalChat(!isOnline && !!session.cpu);
+  const bubble = isOnline ? online.bubble : rivalChat.bubble;
+  const chatMenu = (drop?: "up") =>
+    isOnline ? (
+      <EmoteBar
+        drop={drop}
+        emotes={online.emotes}
+        emojiFrom={online.emojiFrom}
+        onPick={(i) => online.emote(i)}
+      />
+    ) : (
+      <EmoteBar
+        drop={drop}
+        emotes={CHAT}
+        emojiFrom={EMOTES.length}
+        onPick={rivalChat.say}
+      />
+    );
   useEffect(() => {
     if (paidMatch && !adFree) void prepareInterstitial();
   }, [paidMatch, adFree]);
@@ -1069,7 +1096,18 @@ function Game({
         style={[s.stage, { height: tableHeight, maxWidth: 1700 }]}
         pointerEvents="box-none"
       >
-        <GroupAnnouncement />
+        <Announcement
+          text={
+            session.progress.groups[0]
+              ? `YOU ARE ${session.progress.groups[0].toUpperCase()}`
+              : ""
+          }
+        />
+        <Announcement
+          text={session.timedOutBy ? "BALL IN HAND" : "TIME’S UP"}
+          stamp={session.timedOut}
+        />
+        <Announcement text="CALL A POCKET" stamp={session.callRefused} />
         {isOnline && online.match && (
           <VsIntro
             until={online.match.introUntil}
@@ -1121,11 +1159,11 @@ function Game({
             name={session.opponentName}
           />
         )}
-        {isOnline && online.bubble && (
+        {bubble && (
           <EmoteBubble
-            text={online.bubble.text}
-            at={online.bubble.at}
-            side={online.bubble.mine ? "left" : "right"}
+            text={bubble.text}
+            at={bubble.at}
+            side={bubble.mine ? "left" : "right"}
           />
         )}
         <View
@@ -1166,52 +1204,34 @@ function Game({
             </Tap>
           </View>
           <View style={s.barCentre} pointerEvents="box-none">
+            {/* A match leaves the table to speak: the balls under each name tell the rest. */}
             <View style={s.barStatus} pointerEvents="none">
               <Text
                 style={[s.shotStatus, session.replaying && { color: C.gold }]}
               >
                 {session.replaying
                   ? "▶ REPLAY"
-                  : session.running
-                    ? session.progress.shotPots.length
-                      ? `POTTED: ${session.progress.shotPots.join(", ")}`
-                      : ""
-                    : session.cpuTurn
-                      ? `${session.opponentName.toUpperCase()}’S SHOT`
-                      : session.placement
-                        ? session.headStringPlacement
-                          ? "BEHIND THE LINE"
-                          : "BALL IN HAND"
-                        : session.progress.finished
-                          ? session.drill === "lucky"
-                            ? "SHOT TAKEN"
-                            : "RACK OVER"
-                          : `${turn === 0 ? "YOUR" : `${session.opponentName.toUpperCase()}’S`} TURN`}
+                  : paidMatch
+                    ? ""
+                    : session.running
+                      ? session.progress.shotPots.length
+                        ? `POTTED: ${session.progress.shotPots.join(", ")}`
+                        : ""
+                      : session.cpuTurn
+                        ? `${session.opponentName.toUpperCase()}’S SHOT`
+                        : session.placement
+                          ? session.headStringPlacement
+                            ? "BEHIND THE LINE"
+                            : "BALL IN HAND"
+                          : session.progress.finished
+                            ? session.drill === "lucky"
+                              ? "SHOT TAKEN"
+                              : "RACK OVER"
+                            : `${turn === 0 ? "YOUR" : `${session.opponentName.toUpperCase()}’S`} TURN`}
               </Text>
-              {session.replaying ? null : !session.running &&
-                !session.progress.finished &&
-                !session.cpuTurn &&
-                !session.placement &&
-                session.progress.eightCall() &&
-                session.calledPocket === null ? (
-                // What blocks the shot outranks the rival's foul that gave the table away.
-                <Text style={s.scratchLabel}>CALL A POCKET FOR THE 8</Text>
-              ) : session.progress.scratch ||
-                (paidMatch && !!session.progress.foul) ? (
+              {!session.replaying && !paidMatch && session.progress.scratch && (
                 <Text style={s.scratchLabel}>
                   {foulShort(session.progress.foul)}
-                </Text>
-              ) : (
-                !session.running &&
-                !session.progress.finished &&
-                !session.progress.foul &&
-                session.progress.uncalled.length > 0 && (
-                  <Text style={s.scratchLabel}>NOT THE CALLED POCKET</Text>
-                )
-              )}
-              {!!session.progress.rules && (
-                <Text style={s.ruleLabel}>
-                  {RULES[session.progress.rules]?.name.toUpperCase()}
                 </Text>
               )}
               {!paidMatch && !session.running && !!session.coach && (
@@ -1226,13 +1246,7 @@ function Game({
             </View>
           </View>
           <View style={[s.barSide, { justifyContent: "flex-end" }]}>
-            {isOnline && (
-              <EmoteBar
-                emotes={online.emotes}
-                emojiFrom={online.emojiFrom}
-                onPick={(i) => online.emote(i)}
-              />
-            )}
+            {(isOnline || !!session.cpu) && chatMenu()}
             <Tap
               accessibilityRole="button"
               accessibilityLabel="Opponent player card"
@@ -1430,15 +1444,8 @@ function Game({
             secondaryLabel="Leave table"
             onSecondary={() => afterMatch(adFree).then(() => onExit?.())}
             chat={
-              isOnline &&
-              !online.opponentLeft && (
-                <EmoteBar
-                  drop="up"
-                  emotes={online.emotes}
-                  emojiFrom={online.emojiFrom}
-                  onPick={(i) => online.emote(i)}
-                />
-              )
+              (isOnline ? !online.opponentLeft : !!session.cpu) &&
+              chatMenu("up")
             }
           />
         )}
@@ -2159,12 +2166,6 @@ const s = StyleSheet.create({
     gap: 6,
   },
   shotStatus: { color: "#b9c9d9", fontSize: 11, letterSpacing: 1.2 },
-  ruleLabel: {
-    color: "#d9b870",
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 1.2,
-  },
   coachLabel: {
     color: "#ffd98a",
     fontSize: 10,

@@ -121,7 +121,7 @@ async function version() {
         keywords:
           "pool,cue,billiards,snooker,multiplayer,friends,trick,shot,spin,offline,daily,league,cities,physics",
         promotionalText:
-          "Fourteen landmark tables from Lagos to Monaco, a Daily Shot everyone plays on the same layout, and online racks refereed by the server. Physics built from scratch.",
+          "Fourteen landmark tables around the world, a Daily Shot everyone plays on the same layout, and online racks refereed by the server. Physics built from scratch.",
         supportUrl: "https://cuemaster-api.onrender.com/legal/support",
         marketingUrl: "https://cuemaster-api.onrender.com/play",
         whatsNew: undefined,

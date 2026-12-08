@@ -11,7 +11,10 @@ export type CpuOpponent = {
   style?: CpuStyle;
   motto?: string;
 };
-/** Eight rivals, each with a playing style the planner actually uses. */
+/**
+ * The computer's rivals, each with a playing style the planner actually uses. New ones go on
+ * the end: a match stores its rival, but tests pick theirs by position.
+ */
 export const personas: { name: string; style: CpuStyle; motto: string }[] = [
   { name: "Maya", style: "safe", motto: "Plays the percentages" },
   { name: "Theo", style: "steady", motto: "Never rushes a shot" },
@@ -21,6 +24,14 @@ export const personas: { name: string; style: CpuStyle; motto: string }[] = [
   { name: "Luca", style: "safe", motto: "Short balls, long games" },
   { name: "Imani", style: "steady", motto: "One ball at a time" },
   { name: "Rio", style: "power", motto: "Hits everything hard" },
+  { name: "Kenji", style: "steady", motto: "Reads the table twice" },
+  { name: "Elena", style: "spin", motto: "Makes the cue ball talk" },
+  { name: "Oscar", style: "power", motto: "Opens the rack wide" },
+  { name: "Ingrid", style: "safe", motto: "Leaves you nothing" },
+  { name: "Ravi", style: "steady", motto: "Patient to the last ball" },
+  { name: "Leila", style: "spin", motto: "Side spin, soft hands" },
+  { name: "Tomas", style: "power", motto: "Fortune favours the bold" },
+  { name: "Nadia", style: "safe", motto: "Plays the long game" },
 ];
 export function cpuSkill(stats: {
   cpuWins?: number;

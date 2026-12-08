@@ -112,11 +112,11 @@ const skin = (
   swatch: cloth,
 });
 export const skins: Skin[] = [
-  // Green-white-green, iroko rails, the Lekki bridge lit white.
+  // Emerald cloth, iroko rails, the Lekki bridge lit white.
   skin(
     "heritage",
     "Lagos",
-    "IROKO · NAIJA GREEN · WHITE",
+    "IROKO · EMERALD · WHITE",
     "#1a9a58",
     "#0e5c36",
     "#3a2418",
@@ -285,6 +285,15 @@ export class Session {
   cpuWait = 0;
   cpuPlan: CpuShot | null = null;
   cpuSerial = -1;
+  /** Where the computer's cue pointed when it chose its shot; it swings from there. */
+  cpuFrom = 0;
+  /** How long a rival's shot has waited for its cue to finish swinging onto the line. */
+  strikeWait = 0;
+  /** When a clock last ran out (0: not this rack) and whose it was, for the call-out. */
+  timedOut = 0;
+  timedOutBy = 0;
+  /** When a shot was last refused for want of a called pocket. */
+  callRefused = 0;
   remote: RemoteOpponent | null = null;
   /** Every action the local player makes, so an online match can send it to the server. */
   onAction: ((a: Action) => void) | null = null;
@@ -447,19 +456,41 @@ export class Session {
     const next = this.inbox[0];
     if (next && next.seq <= this.localSeq) this.inbox.shift();
     else if (next && next.seq === this.localSeq + 1) {
-      this.inbox.shift();
-      this.applyingInbox = true;
-      try {
-        perform(this, next.action);
-      } catch {
-        // The server's table is the truth; a rule disagreement here just adopts it.
-      } finally {
-        this.applyingInbox = false;
+      // The rival's cue finishes its swing onto the line before the shot plays: a moment at
+      // most, and never while catching up on a backlog.
+      const a = next.action;
+      if (
+        a.t === "shot" &&
+        this.cpuTurn &&
+        this.inbox.length === 1 &&
+        this.strikeWait < 0.45 &&
+        Math.abs(wrap(a.angle - this.angle)) > 0.01
+      ) {
+        this.strikeWait += Math.max(0, dt);
+        this.remoteAim = {
+          angle: a.angle,
+          power: a.power,
+          side: a.side,
+          top: a.top,
+        };
+      } else {
+        this.strikeWait = 0;
+        // A spent aim would pull the cue at the rival's next turn.
+        if (a.t === "shot") this.remoteAim = null;
+        this.inbox.shift();
+        this.applyingInbox = true;
+        try {
+          perform(this, next.action);
+        } catch {
+          // The server's table is the truth; a rule disagreement here just adopts it.
+        } finally {
+          this.applyingInbox = false;
+        }
+        this.localSeq = next.seq;
+        this.confirmed.set(next.seq, next.state);
+        if (!this.running) this.updateRemote(0);
+        return;
       }
-      this.localSeq = next.seq;
-      this.confirmed.set(next.seq, next.state);
-      if (!this.running) this.updateRemote(0);
-      return;
     }
     // The opponent's cue follows their aim as it arrives.
     if (this.cpuTurn && this.remoteAim && !this.placement) {
@@ -512,14 +543,19 @@ export class Session {
       );
       this.side = this.cpuPlan.side;
       this.top = this.cpuPlan.top;
+      this.cpuFrom = this.angle;
       this.notify();
     }
-    const difference = Math.atan2(
-      Math.sin(this.cpuPlan.angle - this.angle),
-      Math.cos(this.cpuPlan.angle - this.angle),
-    );
-    this.angle += difference * Math.min(1, Math.max(0, dt) * 8);
-    if (this.cpuWait > 2.2) {
+    // Swing onto the line the short way round, settle, draw the cue back, play. The clock
+    // changes only the look: the shot struck is the plan, as the referee replays it.
+    const plan = this.cpuPlan,
+      swing = Math.min(1, (this.cpuWait - 1.2) / 0.9);
+    this.angle =
+      this.cpuFrom +
+      wrap(plan.angle - this.cpuFrom) * swing * swing * (3 - 2 * swing);
+    this.power =
+      plan.power * 0.9 * Math.min(1, Math.max(0, (this.cpuWait - 2.4) / 0.4));
+    if (this.cpuWait > 3.1) {
       Object.assign(this, this.cpuPlan);
       this.cpuPlan = null;
       this.cpuWait = 0;
@@ -545,6 +581,8 @@ export class Session {
     this.turnSerial++;
   }
   expireTurn() {
+    this.timedOut = this.now();
+    this.timedOutBy = this.progress.turn;
     this.power = this.side = this.top = 0;
     if (this.progress.turn === 0) this.record({ t: "timeout" });
     this.progress.turn = 1 - this.progress.turn;
@@ -645,6 +683,7 @@ export class Session {
     this.cpuWait = 0;
     this.cpuPlan = null;
     this.cpuSerial = -1;
+    this.strikeWait = this.timedOut = this.callRefused = 0;
     this.replayShots = [];
     this.savedReplay = [];
     this.usedPlacement = false;
@@ -928,6 +967,7 @@ export class Session {
       this.progress.eightCall()
     ) {
       this.message = "Call a pocket for the 8.";
+      this.callRefused = this.now();
       this.notify();
       return;
     }

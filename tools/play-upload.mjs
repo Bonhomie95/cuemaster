@@ -121,8 +121,8 @@ const LISTING = {
   language: LANG,
   title: "CueMaster: 3D Pool Billiards",
   shortDescription:
-    "8-ball pool from Lagos to Monaco: win your way up to the billion-coin table.",
-  fullDescription: `Start in Lagos. Finish in Monaco. CueMaster is 3D pool across fourteen real cities, each with its own table, landmark and trick shots. Coins alone do not open the next city: you have to win there first, and the climb ends at a Monaco table where the entry is a billion coins.
+    "8-ball pool around the world: win your way up to the billion-coin table.",
+  fullDescription: `The world is your table. CueMaster is 3D pool across fourteen real cities, each with its own table, landmark and trick shots. Coins alone do not open the next city: you have to win there first, and the climb ends at a Monaco table where the entry is a billion coins.
 
 THE DAILY SHOT
 One layout for every player in the world each day. Fewest shots wins.
@@ -249,7 +249,7 @@ if (!args.includes("--products-only")) {
       releaseNotes: [
         {
           language: LANG,
-          text: "First release: real-physics 8-ball, online 1v1, fourteen city venues from Lagos to Monaco, daily rewards.",
+          text: "First release: real-physics 8-ball, online 1v1, fourteen city venues around the world, daily rewards.",
         },
       ],
     };

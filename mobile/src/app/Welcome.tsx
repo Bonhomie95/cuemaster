@@ -15,10 +15,23 @@ import { Press, Enter, Tap } from "./motion";
 import { celebrate } from "./feedback";
 import { redeemInvite } from "./Invite";
 
-const COUNTRIES = ["NG", "GH", "KE", "ZA", "EG", "US", "GB", "IN", "AE", "FR"];
+/** Flag picks: the phone's own region first, then a spread of the world. */
+const COUNTRIES = (() => {
+  let region = "";
+  try {
+    region =
+      /[-_]([A-Z]{2})\b/.exec(
+        Intl.DateTimeFormat().resolvedOptions().locale,
+      )?.[1] || "";
+  } catch {}
+  const world = ["US", "GB", "IN", "BR", "MX", "DE", "FR", "TR", "PH", "ID"];
+  return [region, ...world.filter((c) => c !== region)]
+    .filter(Boolean)
+    .slice(0, 10);
+})();
 const FIRST = [
   "Silk",
-  "Lagos",
+  "Chalk",
   "Bank",
   "Top",
   "Kiss",
