@@ -67,7 +67,9 @@ class Online {
   opponentLeft = false;
   rematchOffered = false;
   rematchAsked = false;
+  /** The canned lines, then the emoji reactions from `emojiFrom` on, as the server lists them. */
   emotes: string[] = [];
+  emojiFrom = 0;
   bubble: { mine: boolean; text: string; at: number } | null = null;
   private ws: WebSocket | null = null;
   private ready: Promise<void> | null = null;
@@ -340,7 +342,10 @@ class Online {
       case "welcome":
       case "pong":
         this.online = m.online;
-        if (m.emotes) this.emotes = m.emotes;
+        if (m.emotes) {
+          this.emotes = [...m.emotes, ...(m.emojis || [])];
+          this.emojiFrom = m.emotes.length;
+        }
         break;
       case "queued":
         this.status = "queued";
@@ -387,11 +392,12 @@ class Online {
         };
         break;
       case "emote":
-        this.bubble = {
-          mine: false,
-          text: this.emotes[m.id] || "",
-          at: Date.now(),
-        };
+        if (this.emotes[m.id])
+          this.bubble = {
+            mine: false,
+            text: this.emotes[m.id],
+            at: Date.now(),
+          };
         break;
       case "opponent":
         this.opponentAwayUntil =

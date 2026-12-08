@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  Image,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { LinearGradient } from "expo-linear-gradient";
 import { icons } from "./art";
@@ -233,6 +243,7 @@ export function ResultCard({
   secondaryLabel,
   onSecondary,
   status,
+  chat,
 }: {
   result: ResultView;
   primary?: () => void;
@@ -243,6 +254,8 @@ export function ResultCard({
   secondaryLabel: string;
   onSecondary: () => void;
   status?: string;
+  /** Quick chat, for a last word to the other player. */
+  chat?: React.ReactNode;
 }) {
   // A decided rack gets a drum roll over the final table, then the card and its sting.
   const suspense = !result.draw && !result.kicker;
@@ -445,6 +458,7 @@ export function ResultCard({
           >
             <Text style={s.secondaryText}>{secondaryLabel}</Text>
           </Press>
+          {chat}
         </Enter>
       </Enter>
     </Animated.View>
@@ -468,43 +482,114 @@ function Reward({
   );
 }
 
-/** Six canned lines: friendly by construction, so there is nothing to moderate. */
+/**
+ * Quick chat: emoji reactions and canned lines, friendly by construction, so there is nothing to
+ * moderate. The menu opens in its own layer beside the button, so every option can be tapped
+ * wherever the button sits, and a tap anywhere else closes it.
+ */
 export function EmoteBar({
   emotes,
+  emojiFrom = emotes.length,
   onPick,
+  drop = "down",
 }: {
   emotes: string[];
+  /** Where the emoji reactions start in `emotes`. */
+  emojiFrom?: number;
   onPick: (i: number) => void;
+  /** Which way the menu opens from the button. */
+  drop?: "up" | "down";
 }) {
-  const [open, setOpen] = useState(false);
+  const button = useRef<View>(null);
+  const window = useWindowDimensions();
+  const [anchor, setAnchor] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+  const close = () => setAnchor(null);
+  const pick = (i: number) => {
+    onPick(i);
+    close();
+  };
   return (
-    <View style={{ alignItems: "center" }}>
-      {open && (
-        <Enter style={s.emoteMenu}>
-          {emotes.map((e, i) => (
-            <Tap
-              key={e}
-              accessibilityRole="button"
-              accessibilityLabel={`Say ${e}`}
-              onPress={() => {
-                onPick(i);
-                setOpen(false);
-              }}
-              style={({ pressed }) => [s.emote, pressed && { opacity: 0.7 }]}
-            >
-              <Text style={s.emoteText}>{e}</Text>
-            </Tap>
-          ))}
-        </Enter>
-      )}
+    // Not collapsed, so the button's box exists to be measured on Android too.
+    <View ref={button} collapsable={false}>
       <Tap
         accessibilityRole="button"
         accessibilityLabel="Quick chat"
-        onPress={() => setOpen((v) => !v)}
+        onPress={() =>
+          button.current?.measureInWindow((x, y, w, h) =>
+            setAnchor({ x, y, w, h }),
+          )
+        }
         style={({ pressed }) => [s.chatButton, pressed && { opacity: 0.75 }]}
       >
         <Feather name="message-circle" size={19} color="#f2eedf" />
       </Tap>
+      <Modal
+        supportedOrientations={["landscape"]}
+        transparent
+        statusBarTranslucent
+        visible={!!anchor}
+        animationType="none"
+        onRequestClose={close}
+      >
+        <Pressable
+          accessibilityLabel="Close quick chat"
+          style={StyleSheet.absoluteFill}
+          onPress={close}
+        />
+        {!!anchor && (
+          <Enter
+            from={drop === "down" ? -10 : 10}
+            duration={200}
+            style={[
+              s.emoteMenu,
+              { right: Math.max(8, window.width - anchor.x - anchor.w) },
+              drop === "down"
+                ? { top: anchor.y + anchor.h + 6 }
+                : { bottom: Math.max(8, window.height - anchor.y + 6) },
+            ]}
+          >
+            {emojiFrom < emotes.length && (
+              <View style={s.emojiRow}>
+                {emotes.slice(emojiFrom).map((e, k) => (
+                  <Tap
+                    key={e}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Send ${e}`}
+                    onPress={() => pick(emojiFrom + k)}
+                    style={({ pressed }) => [
+                      s.emoji,
+                      pressed && { opacity: 0.6 },
+                    ]}
+                  >
+                    <Text style={s.emojiText}>{e}</Text>
+                  </Tap>
+                ))}
+              </View>
+            )}
+            <View style={s.emoteGrid}>
+              {emotes.slice(0, emojiFrom).map((e, i) => (
+                <Tap
+                  key={e}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Say ${e}`}
+                  onPress={() => pick(i)}
+                  style={({ pressed }) => [
+                    s.emote,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text style={s.emoteText}>{e}</Text>
+                </Tap>
+              ))}
+            </View>
+          </Enter>
+        )}
+      </Modal>
     </View>
   );
 }
@@ -557,7 +642,9 @@ export function EmoteBubble({
         },
       ]}
     >
-      <Text style={s.bubbleText}>{text}</Text>
+      <Text style={[s.bubbleText, !/[a-z]/i.test(text) && { fontSize: 26 }]}>
+        {text}
+      </Text>
     </Animated.View>
   );
 }
@@ -709,18 +796,28 @@ const s = StyleSheet.create({
   secondaryText: { color: "#e6f0f7", fontSize: 13, fontWeight: "800" },
   emoteMenu: {
     position: "absolute",
-    bottom: 50,
-    right: 0,
-    width: 150,
-    gap: 6,
+    width: 240,
+    gap: 8,
     padding: 8,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: "#ffffff22",
     backgroundColor: "#061523f2",
   },
+  emojiRow: { flexDirection: "row", flexWrap: "wrap", gap: 4 },
+  emoji: {
+    width: 53,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+    backgroundColor: "#0d2536",
+  },
+  emojiText: { fontSize: 23 },
+  emoteGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   emote: {
-    paddingVertical: 8,
+    width: 109,
+    paddingVertical: 9,
     paddingHorizontal: 10,
     borderRadius: 10,
     backgroundColor: "#0d2536",
@@ -743,7 +840,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 14,
     backgroundColor: "#fffdf3",
-    zIndex: 25,
+    // Above the result card, so the last word of a match is still read.
+    zIndex: 35,
   },
   bubbleText: { color: "#10233a", fontSize: 13, fontWeight: "800" },
   away: {

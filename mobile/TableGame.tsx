@@ -1205,6 +1205,13 @@ function Game({
             </View>
           </View>
           <View style={[s.barSide, { justifyContent: "flex-end" }]}>
+            {isOnline && (
+              <EmoteBar
+                emotes={online.emotes}
+                emojiFrom={online.emojiFrom}
+                onPick={(i) => online.emote(i)}
+              />
+            )}
             <Tap
               accessibilityRole="button"
               accessibilityLabel="Opponent player card"
@@ -1318,15 +1325,6 @@ function Game({
             <FineAim />
             <Text style={s.controlCaption}>AIM</Text>
           </View>
-          {isOnline && !online.result && (
-            <View style={{ marginTop: 14, alignItems: "center" }}>
-              <EmoteBar
-                emotes={online.emotes}
-                onPick={(i) => online.emote(i)}
-              />
-              <Text style={s.controlCaption}>CHAT</Text>
-            </View>
-          )}
         </View>
         <View
           style={[s.bottomCentre, { bottom: 6 + insets.bottom }]}
@@ -1414,6 +1412,17 @@ function Game({
             }
             secondaryLabel="Leave table"
             onSecondary={() => afterMatch(adFree).then(() => onExit?.())}
+            chat={
+              isOnline &&
+              !online.opponentLeft && (
+                <EmoteBar
+                  drop="up"
+                  emotes={online.emotes}
+                  emojiFrom={online.emojiFrom}
+                  onPick={(i) => online.emote(i)}
+                />
+              )
+            }
           />
         )}
         {paidMatch &&

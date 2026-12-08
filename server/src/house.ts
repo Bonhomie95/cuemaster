@@ -31,7 +31,13 @@ export const HOUSE = {
   rematchOffer: 0.3,
   rematchAccept: 0.65,
   leaveAfterMs: [8_000, 14_000] as const,
-  emote: { goodShot: 0.35, oops: 0.4, goodGame: 0.5 },
+  emote: {
+    goodShot: 0.35,
+    oops: 0.4,
+    goodGame: 0.5,
+    reply: 0.45,
+    replyMs: [1200, 2600] as const,
+  },
 };
 export const between = (
   [low, high]: readonly [number, number],

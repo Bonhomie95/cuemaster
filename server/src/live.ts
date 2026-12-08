@@ -34,6 +34,13 @@ export const EMOTES = [
   "Thinking…",
   "Good game",
 ];
+/**
+ * Emoji reactions, sent after the lines in the welcome so older apps (which list only `emotes`)
+ * keep their menu as it was. Their ids follow on from the lines.
+ */
+export const EMOJIS = ["👍", "👏", "😂", "😮", "😅", "🔥", "😎", "🎱"];
+const GOOD_GAME = EMOTES.indexOf("Good game"),
+  THUMBS_UP = EMOTES.length;
 export const TROPHIES = { win: 24, loss: 16 };
 export const ONLINE_XP = { win: 40, loss: 15 };
 /** How long a dropped player has to come back before the match is theirs to lose. */
@@ -178,7 +185,7 @@ const message = z.discriminatedUnion("t", [
       .number()
       .int()
       .min(0)
-      .max(EMOTES.length - 1),
+      .max(EMOTES.length + EMOJIS.length - 1),
   }),
   z.object({ t: z.literal("resign") }),
   z.object({ t: z.literal("rematch") }),
@@ -813,7 +820,12 @@ export function installLive(
         lastEmote: 0,
       };
       conns.set(u._id, c);
-      send(c, { t: "welcome", online: online(), emotes: EMOTES });
+      send(c, {
+        t: "welcome",
+        online: online(),
+        emotes: EMOTES,
+        emojis: EMOJIS,
+      });
       const active = byPlayer.get(u._id);
       if (active && !active.ended) {
         const i = active.seats.findIndex((x) => x.profile.id === u._id);
@@ -966,6 +978,16 @@ export function installLive(
         if (!match || seat < 0 || Date.now() - conn.lastEmote < 1500) break;
         conn.lastEmote = Date.now();
         send(match.seats[1 - seat].conn, { t: "emote", id: m.id });
+        // A house player answers now and then, as a person at the table would.
+        const listener = match.seats[1 - seat].house;
+        if (listener && !listener.left && Math.random() < HOUSE.emote.reply)
+          houseLater(listener, between(HOUSE.emote.replyMs), () =>
+            houseSay(
+              match,
+              1 - seat,
+              m.id === GOOD_GAME ? GOOD_GAME : THUMBS_UP,
+            ),
+          );
         break;
       case "resign":
         if (match && !match.ended && seat >= 0)
