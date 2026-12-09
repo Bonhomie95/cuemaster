@@ -384,7 +384,7 @@ app.post("/local-matches/start", required, async (req: any, res) => {
     rules: Math.min(v.rules, rules),
     opponent:
       mode === "cpu"
-        ? makeCpu(u.stats || {}, randomBytes(4).readUInt32BE())
+        ? makeCpu(u.stats || {}, randomBytes(4).readUInt32BE(), u.avatar)
         : null,
     // The rival's every decision is drawn from this seed, on the device and again here.
     seed: randomBytes(4).readUInt32BE(),

@@ -19,6 +19,15 @@ test("CPU difficulty eases for losses and rises for winning streaks with bounded
   assert.ok(cpuSkill({ cpuLosses: 10000, cpuStreak: -999 }) >= 0.18);
   assert.equal(makeCpu({}, 12).kind, "cpu");
 });
+test("A computer rival never wears the player's look", () => {
+  for (let seed = 0; seed < 64; seed++)
+    for (let mine = 0; mine < 17; mine++) {
+      const look = makeCpu({}, seed, mine).avatar;
+      assert.ok(look >= 0 && look < 17);
+      assert.notEqual(look, mine);
+    }
+});
+
 test("CPU aims at its legal ball and can pot a straight shot with unchanged physics", () => {
   const p = new Progress();
   p.turn = 1;

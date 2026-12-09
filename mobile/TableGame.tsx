@@ -10,7 +10,6 @@ import React, {
 } from "react";
 import {
   StyleSheet,
-  Image,
   Animated,
   Easing,
   Text,
@@ -37,6 +36,7 @@ import { tableHost, useTableHost, stageHeight } from "./src/render/TableHost";
 import CompatibilityTable from "./src/render/CompatibilityTable";
 import { session, skins, encodeReplay } from "./src/game/session";
 import { coinsShort, flag, type Player } from "./src/app/api";
+import { Avatar as Look } from "./src/app/avatar";
 import { Press, Enter, Tap } from "./src/app/motion";
 import { afterMatch, prepareInterstitial } from "./src/app/ads";
 import { warn, yourTurn } from "./src/app/feedback";
@@ -457,14 +457,7 @@ function Avatar({
         },
       ]}
     >
-      <Image
-        source={
-          variant === 1
-            ? require("./assets/avatars/opponent-natural.jpg")
-            : require("./assets/avatars/player-natural.jpg")
-        }
-        style={{ width: 43, height: 43 }}
-      />
+      <Look id={variant} size={34} mine={!opponent} />
     </Tap>
   );
 }

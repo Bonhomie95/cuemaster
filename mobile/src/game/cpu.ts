@@ -13,25 +13,36 @@ export type CpuOpponent = {
 };
 /**
  * The computer's rivals, each with a playing style the planner actually uses. New ones go on
- * the end: a match stores its rival, but tests pick theirs by position.
+ * the end: a match stores its rival, but tests pick theirs by position. A look is numbered as in
+ * the app's avatar picker: 0 the man's portrait, 1 the woman's, then 2-16 the balls 1-15.
  */
-export const personas: { name: string; style: CpuStyle; motto: string }[] = [
-  { name: "Maya", style: "safe", motto: "Plays the percentages" },
-  { name: "Theo", style: "steady", motto: "Never rushes a shot" },
-  { name: "Amara", style: "spin", motto: "Lives on the cue ball" },
-  { name: "Kai", style: "power", motto: "Breaks like a hammer" },
-  { name: "Zara", style: "spin", motto: "Draw, follow, repeat" },
-  { name: "Luca", style: "safe", motto: "Short balls, long games" },
-  { name: "Imani", style: "steady", motto: "One ball at a time" },
-  { name: "Rio", style: "power", motto: "Hits everything hard" },
-  { name: "Kenji", style: "steady", motto: "Reads the table twice" },
-  { name: "Elena", style: "spin", motto: "Makes the cue ball talk" },
-  { name: "Oscar", style: "power", motto: "Opens the rack wide" },
-  { name: "Ingrid", style: "safe", motto: "Leaves you nothing" },
-  { name: "Ravi", style: "steady", motto: "Patient to the last ball" },
-  { name: "Leila", style: "spin", motto: "Side spin, soft hands" },
-  { name: "Tomas", style: "power", motto: "Fortune favours the bold" },
-  { name: "Nadia", style: "safe", motto: "Plays the long game" },
+export const personas: {
+  name: string;
+  style: CpuStyle;
+  motto: string;
+  look: number;
+}[] = [
+  { name: "Maya", style: "safe", motto: "Plays the percentages", look: 1 },
+  { name: "Theo", style: "steady", motto: "Never rushes a shot", look: 0 },
+  { name: "Amara", style: "spin", motto: "Lives on the cue ball", look: 5 },
+  { name: "Kai", style: "power", motto: "Breaks like a hammer", look: 7 },
+  { name: "Zara", style: "spin", motto: "Draw, follow, repeat", look: 10 },
+  { name: "Luca", style: "safe", motto: "Short balls, long games", look: 4 },
+  { name: "Imani", style: "steady", motto: "One ball at a time", look: 1 },
+  { name: "Rio", style: "power", motto: "Hits everything hard", look: 6 },
+  { name: "Kenji", style: "steady", motto: "Reads the table twice", look: 0 },
+  { name: "Elena", style: "spin", motto: "Makes the cue ball talk", look: 13 },
+  { name: "Oscar", style: "power", motto: "Opens the rack wide", look: 8 },
+  { name: "Ingrid", style: "safe", motto: "Leaves you nothing", look: 1 },
+  {
+    name: "Ravi",
+    style: "steady",
+    motto: "Patient to the last ball",
+    look: 11,
+  },
+  { name: "Leila", style: "spin", motto: "Side spin, soft hands", look: 15 },
+  { name: "Tomas", style: "power", motto: "Fortune favours the bold", look: 0 },
+  { name: "Nadia", style: "safe", motto: "Plays the long game", look: 12 },
 ];
 export function cpuSkill(stats: {
   cpuWins?: number;
@@ -86,12 +97,17 @@ export function formSkill(
 export function makeCpu(
   stats: Parameters<typeof cpuSkill>[0],
   seed: number,
+  /** The player's own look: a rival never wears it, so the two seats never show one face. */
+  avoid = -1,
 ): CpuOpponent {
   const skill = cpuSkill(stats),
-    i = Math.abs(seed) % personas.length;
+    i = Math.abs(seed) % personas.length,
+    look = personas[i].look;
   return {
     name: personas[i].name,
-    avatar: i % 2,
+    // On a clash a portrait gives way to a ball and a ball to the next ball.
+    avatar:
+      look !== avoid ? look : look < 2 ? 2 + (i % 15) : 2 + ((look - 1) % 15),
     kind: "cpu",
     skill,
     tier: skill < 0.35 ? "Relaxed" : skill > 0.7 ? "Expert" : "Club",
