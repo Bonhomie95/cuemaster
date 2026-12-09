@@ -52,6 +52,21 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
   Verified on the emulator (two-ball drill, then New full rack shows all sixteen). To debug online
   sync without a phone, `npx tsx ../tools/online-probe.mts` from `mobile/` plays a live match the
   way the app does and prints every server state that disagrees.
+- **Long wins against the computer refused (fixed 9 Dec, version code 15 / iPhone build 22):** the
+  phone (Hermes) and the server (V8) answered sin, cos, atan2, exp and pow differently in the last
+  bit on 1–17% of inputs (Apple's maths furthest off), and over a rack that grows into a different
+  game, so the referee refused most wins ("A recorded placement was not allowed.") or paid nothing
+  for them ("Win not verified"). In a simulation of about 30 wins per phone, every one a full game
+  of 15 shots or more, the old server accepted about 1 win in 5 from older apps and the new one
+  about 1 in 7: older apps are no better off after the update, possibly slightly worse, until their
+  players update. Everything the referee loads now uses `mobile/src/physics/detmath.ts`, built from
+  + − × ÷ and square root only, which come out the same on every engine and chip;
+  `tests/determinism.test.ts` fails if anything it reaches uses the engine's own maths or `**`.
+  Verified on the Android emulator and the iPhone simulator (three long computer racks each
+  bit-identical to the server, same winners) and with a 26-shot match played through the app,
+  which the referee verified and paid. The server cannot ask old apps to update. **Never change
+  what detmath returns** once these builds ship: every app in players' hands would fall out of
+  step with the referee again.
 - **Ad consent:** the app asks AdMob's consent form first (`gatherConsent`) and shows "Ad privacy
   options" in Profile when the rules require it; the AdMob message "WordWar EU consent" covers
   CueMaster's two apps. The API serves `/app-ads.txt` for AdMob's crawler. AdMob keeps both apps on
@@ -63,8 +78,12 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
 - **Store pictures** (same folder): 8 captioned Google Play screenshots (1920×1080), the Play
   feature graphic (1024×500) and icon (512×512), and 8 App Store screenshots for the 6.9″ iPhone
   (2868×1320). All are the real game.
-- **Store video** (`artifacts/store-listing/video/`, made with `tools/store-video/`, 9 Dec): 23
-  seconds of a real match in Paris (match card, break, the house rival's pot, two of yours).
+- **Store video** (`artifacts/store-listing/video/`, made with `tools/store-video/`, re-cut 9 Dec):
+  26 seconds of one real match in Paris on the final maths: match card, break, one of your pots,
+  the house rival swinging onto its line and potting, your black, the Level 11 card and the win
+  card (2,000 coins, a sealed crate, XP). The referee verified that win. A full match runs past
+  4,000 frames, and "Keep playing" on a level-up card leaves the table, so the win card was taken
+  from the frame before it and held.
   `appstore-1920x886.mp4` is the App Store app preview for the 6.9″ iPhone in landscape; it goes
   on with version 1.0.1 once 1.0 is approved, so the 1.0 review is left alone.
   `youtube-1920x1080.mp4` is for Play, which only takes a YouTube link: upload it to YouTube

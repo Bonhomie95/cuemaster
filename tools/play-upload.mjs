@@ -102,15 +102,23 @@ function uploadFile(url, file) {
     rmSync(auth, { force: true });
   }
 }
-async function call(method, url, body, type = "application/json") {
-  const r = await fetch(url, {
-    method,
-    headers: {
-      authorization: "Bearer " + tok,
-      ...(body ? { "content-type": type } : {}),
-    },
-    body: body && type === "application/json" ? JSON.stringify(body) : body,
-  });
+async function call(method, url, body, type = "application/json", retry = true) {
+  let r;
+  try {
+    r = await fetch(url, {
+      method,
+      headers: {
+        authorization: "Bearer " + tok,
+        ...(body ? { "content-type": type } : {}),
+      },
+      body: body && type === "application/json" ? JSON.stringify(body) : body,
+    });
+  } catch (e) {
+    // Google closes the idle connection while curl uploads a bundle for minutes, and fetch's next
+    // request fails writing to it (EPIPE, 9 Dec): once more, on a fresh connection.
+    if (retry) return call(method, url, body, type, false);
+    throw e;
+  }
   const text = await r.text();
   if (!r.ok)
     throw Error(
