@@ -63,6 +63,12 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
 - **Store pictures** (same folder): 8 captioned Google Play screenshots (1920×1080), the Play
   feature graphic (1024×500) and icon (512×512), and 8 App Store screenshots for the 6.9″ iPhone
   (2868×1320). All are the real game.
+- **Store video** (`artifacts/store-listing/video/`, made with `tools/store-video/`, 9 Dec): 23
+  seconds of a real match in Paris (match card, break, the house rival's pot, two of yours).
+  `appstore-1920x886.mp4` is the App Store app preview for the 6.9″ iPhone in landscape; it goes
+  on with version 1.0.1 once 1.0 is approved, so the 1.0 review is left alone.
+  `youtube-1920x1080.mp4` is for Play, which only takes a YouTube link: upload it to YouTube
+  (public or unlisted), then paste the link under Main store listing → Video.
 - **Live server and policy pages** at `https://cuemaster-api.onrender.com`: privacy, terms,
   support, account deletion and reward odds under `/legal/`. The update with the 14 cities
   (250 to a billion), the city unlocks and the video fixes went live on 9 November.
