@@ -6,7 +6,10 @@
 //   1. Emulator CueMaster_Test (2856x1280 landscape) running a debug build of the app, loading a
 //      development bundle: `npx expo start --port 8082` in mobile/, `adb reverse tcp:8082 tcp:8082`
 //      and tcp:4000 for the local API (a scratch database lets you open any city for the player).
-//   2. Open Vs Computer so the venue cards show; quit any "Rack still open" first.
+//   2. Open Vs Computer so the venue cards show, and only then start this script. If a "Rack still
+//      open" box comes up, quit it, force-stop and reopen the app and open Vs Computer again: this
+//      script makes every animation JS-driven, and a button that already ran a native animation in
+//      the same app run throws a red screen when it animates again.
 //   3. PLAY_AT=x,y node tools/store-video/record.mjs <outDir>   (x,y: the venue's "Play a rival")
 //   4. python3 tools/store-video/assemble.py <outDir> <videoDir> a-b c-d ...   (frame ranges)
 // About 1.3 s a frame, so a whole match takes 30-45 minutes. <outDir>/log.jsonl has the table
