@@ -1,4 +1,5 @@
 import { H, W, R, type Ball } from "../physics/engine";
+import * as det from "../physics/detmath";
 
 /** First contact for the visual guide, shared by the 3D and compatibility views. */
 export function aimGuide(balls: readonly Ball[], angle: number) {
@@ -6,8 +7,8 @@ export function aimGuide(balls: readonly Ball[], angle: number) {
   let distance = 2.7;
   let hit: Ball | undefined;
   if (!cue || cue.pocketed) return { distance: 0, hit };
-  const dx = Math.cos(angle),
-    dz = Math.sin(angle);
+  const dx = det.cos(angle),
+    dz = det.sin(angle);
   for (const ball of balls) {
     if (ball.id === 0 || ball.pocketed) continue;
     const x = ball.x - cue.x,

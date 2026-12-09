@@ -72,7 +72,7 @@ const pocketNames = [
   [0, W, "bottom middle"],
   [H, W, "bottom-right corner"],
 ] as [number, number, string][];
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const wrap = (a: number) => det.atan2(det.sin(a), det.cos(a));
 export type Skin = {
   id: string;
   name: string;
@@ -496,9 +496,9 @@ export class Session {
     // The opponent's cue follows their aim as it arrives.
     if (this.cpuTurn && this.remoteAim && !this.placement) {
       const a = this.remoteAim;
-      const difference = Math.atan2(
-        Math.sin(a.angle - this.angle),
-        Math.cos(a.angle - this.angle),
+      const difference = det.atan2(
+        det.sin(a.angle - this.angle),
+        det.cos(a.angle - this.angle),
       );
       this.angle += difference * Math.min(1, Math.max(0, dt) * 12);
       this.power = a.power;
@@ -806,8 +806,8 @@ export class Session {
     for (const b of this.world.balls) {
       if (!b.id || b.pocketed || this.progress.targetWarning(b.id, false, rack))
         continue;
-      const d = Math.hypot(b.x - cue.x, b.z - cue.z),
-        a = Math.atan2(b.z - cue.z, b.x - cue.x);
+      const d = det.hypot(b.x - cue.x, b.z - cue.z),
+        a = det.atan2(b.z - cue.z, b.x - cue.x);
       if (!best || d < best.d) best = { d, a };
       if (
         (!clear || d < clear.d) &&
@@ -843,14 +843,14 @@ export class Session {
     const cue = this.world.balls.find((b) => b.id === 0);
     const { distance, hit } = aimGuide(this.world.balls, this.angle);
     if (!cue || cue.pocketed || !hit) return null;
-    const gx = cue.x + Math.cos(this.angle) * distance,
-      gz = cue.z + Math.sin(this.angle) * distance,
-      travel = Math.atan2(hit.z - gz, hit.x - gx);
+    const gx = cue.x + det.cos(this.angle) * distance,
+      gz = cue.z + det.sin(this.angle) * distance,
+      travel = det.atan2(hit.z - gz, hit.x - gx);
     let best: number | null = null,
       err = 0.25;
     for (let i = 0; i < pocketNames.length; i++) {
       const [px, pz] = pocketNames[i],
-        e = Math.abs(wrap(Math.atan2(pz - hit.z, px - hit.x) - travel));
+        e = Math.abs(wrap(det.atan2(pz - hit.z, px - hit.x) - travel));
       if (e < err) {
         err = e;
         best = i;
@@ -1100,14 +1100,14 @@ export class Session {
     if (!c) return "Missed everything. Check the aim line.";
     if (c.id === 8 && !this.progress.groups[this.progress.turn])
       return "You struck the 8 first. Pick an object ball.";
-    if (Math.hypot(c.vx, c.vz) < 0.05)
+    if (det.hypot(c.vx, c.vz) < 0.05)
       return `Barely touched the ${c.id} ball. Hit it fuller.`;
-    const actual = Math.atan2(c.vz, c.vx);
+    const actual = det.atan2(c.vz, c.vx);
     let best = pocketNames[0],
       err = Infinity,
       ideal = 0;
     for (const p of pocketNames) {
-      const d = Math.atan2(p[1] - c.z, p[0] - c.x),
+      const d = det.atan2(p[1] - c.z, p[0] - c.x),
         e = Math.abs(wrap(actual - d));
       if (e < err) {
         err = e;
@@ -1374,7 +1374,7 @@ export function devAdopt(
       if (
         a &&
         a.pocketed === b.pocketed &&
-        (b.pocketed || Math.hypot(a.x - b.x, a.z - b.z) <= 1e-4)
+        (b.pocketed || det.hypot(a.x - b.x, a.z - b.z) <= 1e-4)
       )
         return "";
       return `${b.id}:${a ? at(a) : "none"}->${at(b)}`;

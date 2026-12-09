@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { Session, seededRandom } from "../mobile/src/game/session";
 import { makeCpu, planCpuShot, cpuPlacement } from "../mobile/src/game/cpu";
 import * as m from "../mobile/src/physics/detmath";
@@ -81,21 +81,37 @@ test("a rack plays out the same whatever the engine's own maths functions return
   }
 });
 
-test("the simulation has no `**`, which each engine rounds its own way", () => {
-  for (const f of [
-    "physics/engine.ts",
-    "game/cpu.ts",
-    "game/session.ts",
-    "game/progress.ts",
-  ]) {
-    const code = readFileSync(
-      new URL(`../mobile/src/${f}`, import.meta.url),
-      "utf8",
-    )
+test("nothing the referee loads uses `**` or the engine's own maths", () => {
+  // Every app file the session reaches through relative imports, since the referee replays
+  // racks with it: a call left here only on the phone's side today is one refactor from the
+  // referee's.
+  const own =
+    /\bMath\.(sin|cos|tan|asin|acos|atan2?|exp|expm1|log1p|log2|log10|log|pow|hypot|cbrt|sinh|cosh|tanh)\b/;
+  const seen = new Set<string>();
+  const walk = (url: URL) => {
+    if (seen.has(url.pathname)) return;
+    seen.add(url.pathname);
+    const code = readFileSync(url, "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\/\/.*$/gm, "");
-    assert.ok(!code.includes("**"), f);
-  }
+    const name = url.pathname.split("/src/")[1];
+    assert.ok(!code.includes("**"), `${name} uses **`);
+    assert.ok(!own.test(code), `${name} uses ${code.match(own)?.[0]}`);
+    for (const [, spec] of code.matchAll(/from\s+"(\.{1,2}\/[^"]+)"/g)) {
+      if (spec.endsWith(".json")) continue;
+      const next = [".ts", ".tsx"]
+        .map((ext) => new URL(spec + ext, url))
+        .find((u) => existsSync(u));
+      assert.ok(next, `${name} imports ${spec}, which was not found`);
+      walk(next);
+    }
+  };
+  walk(new URL("../mobile/src/game/session.ts", import.meta.url));
+  for (const f of ["physics/engine.ts", "game/cpu.ts", "render/aimGuide.ts"])
+    assert.ok(
+      [...seen].some((p) => p.endsWith(f)),
+      `the walk reached ${f}`,
+    );
 });
 
 test("the shared maths stays within a last bit of the engine's own", () => {
