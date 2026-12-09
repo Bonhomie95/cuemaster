@@ -102,7 +102,13 @@ function uploadFile(url, file) {
     rmSync(auth, { force: true });
   }
 }
-async function call(method, url, body, type = "application/json", retry = true) {
+async function call(
+  method,
+  url,
+  body,
+  type = "application/json",
+  retry = true,
+) {
   let r;
   try {
     r = await fetch(url, {
