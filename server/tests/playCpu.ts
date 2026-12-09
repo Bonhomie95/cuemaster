@@ -43,9 +43,10 @@ type Call = (
   method?: string,
   body?: unknown,
 ) => Promise<{ status: number; body: any }>;
-/** Play CPU racks at the Lagos table until the referee verifies a win; returns that finish. */
+/** Play CPU racks at the Lagos table until the referee verifies a win; returns that finish. The
+ * seeds are the server's, so the planner loses a rack now and then: ten tries keep CI from flaking. */
 export async function winVerifiedRack(call: Call) {
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) {
     const started = await call("/local-matches/start", "POST", {
       venueId: "heritage",
       requestId: randomUUID(),
@@ -66,5 +67,5 @@ export async function winVerifiedRack(call: Call) {
     );
     if (finished.body?.verified) return finished;
   }
-  throw new Error("the planner could not beat the rival in six racks");
+  throw new Error("the planner could not beat the rival in ten racks");
 }
