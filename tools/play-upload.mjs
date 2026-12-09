@@ -134,8 +134,12 @@ async function call(
 }
 
 // ------------------------------------------------------------------ listing
+// The 26 s store video (one full match ending on the win, 9 Dec), shown first in every language.
+// A listing written without it loses it, so every listing carries it.
+const VIDEO = "https://www.youtube.com/watch?v=Ur-VcpJ91z4";
 const LISTING = {
   language: LANG,
+  video: VIDEO,
   title: "CueMaster: 3D Pool Billiards",
   shortDescription:
     "8-ball pool around the world: win your way up to the billion-coin table.",
@@ -303,7 +307,11 @@ if (!args.includes("--products-only")) {
 async function pushText(E) {
   await call("PUT", `${E}/listings/${LANG}`, LISTING);
   for (const [language, text] of Object.entries(TRANSLATIONS))
-    await call("PUT", `${E}/listings/${language}`, { language, ...text });
+    await call("PUT", `${E}/listings/${language}`, {
+      language,
+      video: VIDEO,
+      ...text,
+    });
   console.log("listings ok:", LANG, ...Object.keys(TRANSLATIONS));
 }
 async function pushListing(E, editId) {
