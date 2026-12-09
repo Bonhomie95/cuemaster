@@ -76,6 +76,16 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
   nothing to update to. Only builds that contain the check obey it: Android 16 and iPhone 23 on.
   Checked on the Android emulator with a version code 12 build: a minimum of 13 showed the card
   and Update opened the Play Store; with no minimum the app went straight to the club.
+- **Whose network is in trouble (Android 16 / iPhone 23 on):** at an online table the phone pings
+  every 3 s with its last round trip. Over 1.5 s it shows "Your connection is slow"; no reply in
+  8 s counts the socket dead and reconnects, showing "You're offline" when the phone can't reach
+  its platform's own internet check (`captive.apple.com` / `connectivitycheck.gstatic.com`) and
+  "Reconnecting" when it can (then the trouble is between the phone and us). The server tells the
+  opponent "{name}'s connection is slow" when those pings report over 1.5 s or stop for 8 s
+  (`NET_QUIET_MS`), and "ok" when they recover; the existing countdown still covers a dropped
+  opponent. House players never ping, so nothing is ever said about them. Older apps don't ping
+  and see nothing new. The opponent's notes need the server from this change on Render; the
+  phone's own notes work against any server.
 - **Ad consent:** the app asks AdMob's consent form first (`gatherConsent`) and shows "Ad privacy
   options" in Profile when the rules require it; the AdMob message "WordWar EU consent" covers
   CueMaster's two apps. The API serves `/app-ads.txt` for AdMob's crawler. AdMob keeps both apps on

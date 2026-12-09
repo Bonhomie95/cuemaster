@@ -1,8 +1,8 @@
-// @env HOUSE_WAIT_MS=1500
+// @env HOUSE_WAIT_MS=1500 NET_QUIET_MS=1000
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Session, perform } from "../../mobile/src/game/session";
-import { guestToken as guest, me, connect } from "./liveClient";
+import { guestToken as guest, me, connect, meet } from "./liveClient";
 const base = process.env.TEST_API_URL || "http://127.0.0.1:4000";
 
 test("two players are matched, the server referees every shot, and the winner takes the pot", async () => {
@@ -109,6 +109,24 @@ test("a private room pairs friends by code and checks the entry", async () => {
   await Promise.all([a.next("end"), b.next("end")]);
   // A friend's room pays the pot but opens no tables: wins there are too easy to arrange.
   assert.deepEqual((await me(tb)).venueWins, {});
+  a.ws.close();
+  b.ws.close();
+});
+
+test("a player hears when the opponent's link turns slow, recovers or goes quiet", async () => {
+  const [a, b] = [await connect(await guest()), await connect(await guest())];
+  await meet(a, b);
+  a.send({ t: "ping", rtt: 2500 });
+  await a.next("pong");
+  assert.equal((await b.next("net")).opponent, "slow");
+  a.send({ t: "ping", rtt: 2600 });
+  a.send({ t: "ping", rtt: 90 });
+  // Only changes are told: no second "slow", then "ok".
+  assert.equal((await b.next("net")).opponent, "ok");
+  // No ping for NET_QUIET_MS (1 s in this suite): the link has gone quiet.
+  assert.equal((await b.next("net", 3000)).opponent, "slow");
+  b.send({ t: "resign" });
+  await Promise.all([a.next("end"), b.next("end")]);
   a.ws.close();
   b.ws.close();
 });

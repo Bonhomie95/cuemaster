@@ -47,6 +47,12 @@ export const ONLINE_XP = { win: 40, loss: 15 };
 /** How long a dropped player has to come back before the match is theirs to lose. */
 const RETURN_MS = 45_000;
 /**
+ * A phone at a table pings every 3 s with its last round trip. Above NET_SLOW_MS, or with no ping
+ * for NET_QUIET_MS, its opponent is told that link is slow, so nobody blames the game for it.
+ */
+const NET_SLOW_MS = 1500;
+const NET_QUIET_MS = Number(process.env.NET_QUIET_MS) || 8000;
+/**
  * Room for another table. Every online shot is simulated here on the main thread (10–40 ms of CPU
  * on a fast laptop), so CPU is what runs out: Render's free instance is allowed 0.15 of one. Past
  * that the shot clocks run late and the health check stalls, and a restart voids every table. So
@@ -114,6 +120,9 @@ type Conn = {
   lastEmote: number;
   /** The highest rules tier the app said it plays; apps from before tiers say nothing (0). */
   rules: number;
+  /** The match whose opponent was told this player's link is slow, and the no-ping timer. */
+  slowIn?: string;
+  quiet?: ReturnType<typeof setTimeout>;
 };
 /** The house's side of a table: its strength, its style and the timers that pace it. */
 type HouseSeat = {
@@ -201,7 +210,11 @@ const message = z.discriminatedUnion("t", [
   z.object({ t: z.literal("resign") }),
   z.object({ t: z.literal("rematch") }),
   z.object({ t: z.literal("leave") }),
-  z.object({ t: z.literal("ping") }),
+  // Apps from before the network notes ping without a round trip.
+  z.object({
+    t: z.literal("ping"),
+    rtt: z.number().min(0).max(600_000).optional(),
+  }),
 ]);
 
 export function installLive(
@@ -781,6 +794,14 @@ export function installLive(
     }, 120_000).unref();
   }
 
+  /** Tell a player when the opponent's link turns slow and when it recovers (only on a change). */
+  function netNote(m: Match, seat: number, c: Conn, slow: boolean) {
+    if (m.ended || m.seats[seat].conn !== c || (c.slowIn === m.id) === slow)
+      return;
+    c.slowIn = slow ? m.id : undefined;
+    send(m.seats[1 - seat].conn, { t: "net", opponent: slow ? "slow" : "ok" });
+  }
+
   function away(m: Match, seatIndex: number) {
     const seat = m.seats[seatIndex];
     seat.conn = null;
@@ -858,6 +879,15 @@ export function installLive(
     switch (m.t) {
       case "ping":
         send(conn, { t: "pong", online: online() });
+        if (m.rtt !== undefined && match && !match.ended && seat >= 0) {
+          const c = conn;
+          clearTimeout(c.quiet);
+          c.quiet = setTimeout(
+            () => netNote(match, seat, c, true),
+            NET_QUIET_MS,
+          );
+          netNote(match, seat, c, m.rtt > NET_SLOW_MS);
+        }
         break;
       case "queue": {
         if (match && !match.ended)
@@ -1124,6 +1154,7 @@ export function installLive(
     ws.on("close", () => {
       clearTimeout(hello);
       if (!conn) return;
+      clearTimeout(conn.quiet);
       leaveQueue(conn);
       closeRoom(conn);
       if (conns.get(conn.profile.id) === conn) conns.delete(conn.profile.id);

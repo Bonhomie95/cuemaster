@@ -50,6 +50,7 @@ import {
   EmoteBubble,
   useRivalChat,
   AwayBanner,
+  NetBanner,
   Tutorial,
 } from "./src/app/MatchOverlays";
 /** A finished paid rack, as the server settled it. */
@@ -1146,12 +1147,28 @@ function Game({
             Date.now() > Math.max(cpuIntro, online.match?.introUntil ?? 0)
           }
         />
-        {isOnline && !!online.opponentAwayUntil && !online.result && (
-          <AwayBanner
-            until={online.opponentAwayUntil}
-            name={session.opponentName}
-          />
-        )}
+        {isOnline &&
+          !online.result &&
+          (online.netDown ? (
+            <NetBanner
+              down
+              text={online.noInternet ? "You're offline" : "Reconnecting"}
+            />
+          ) : online.opponentAwayUntil ? (
+            <AwayBanner
+              until={online.opponentAwayUntil}
+              name={session.opponentName}
+            />
+          ) : online.netSlow || online.opponentSlow ? (
+            <NetBanner
+              down={false}
+              text={
+                online.netSlow
+                  ? "Your connection is slow"
+                  : `${session.opponentName}'s connection is slow`
+              }
+            />
+          ) : null)}
         {bubble && (
           <EmoteBubble
             text={bubble.text}

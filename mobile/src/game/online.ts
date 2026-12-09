@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { API, sessionToken, Player, Venue } from "../app/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { session, Action, TableState, devAdopt } from "./session";
@@ -45,6 +46,16 @@ type Status =
   "idle" | "connecting" | "queued" | "room" | "playing" | "ended" | "offline";
 
 const socketUrl = () => API.replace(/^http/, "ws") + "/live";
+/** At a table the phone pings every PING_MS; a round trip past SLOW_MS is a slow link, and no
+ * reply within DEAD_MS is a dead socket the phone has not noticed yet. */
+const PING_MS = 3000,
+  SLOW_MS = 1500,
+  DEAD_MS = 8000;
+/** The address each platform itself checks for internet, so a probe adds no one new. */
+const PROBE =
+  Platform.OS === "ios"
+    ? "https://captive.apple.com/hotspot-detect.html"
+    : "https://connectivitycheck.gstatic.com/generate_204";
 
 /** Set while this phone sits at a live table, so a relaunch can sign back in to it. */
 const LIVE_KEY = "online.liveMatch";
@@ -66,6 +77,13 @@ class Online {
   /** When the opponent dropped, the time their seat is forfeited; 0 while they are here. */
   opponentAwayUntil = 0;
   opponentLeft = false;
+  /** At a table, whose link is in trouble, so a player never blames the game for a network:
+   * this phone's socket is down (reconnecting) or slow, the phone has no internet at all, or the
+   * server says the opponent's pings are slow or have stopped. */
+  netDown = false;
+  netSlow = false;
+  noInternet = false;
+  opponentSlow = false;
   rematchOffered = false;
   rematchAsked = false;
   /** The canned lines, then the emoji reactions from `emojiFrom` on, as the server lists them. */
@@ -77,6 +95,10 @@ class Online {
   private retry = 0;
   private tables = 0;
   private aimTimer: ReturnType<typeof setInterval> | null = null;
+  private netTimer: ReturnType<typeof setInterval> | null = null;
+  private pingAt = 0;
+  private lastTick = 0;
+  private rtt = 0;
   private lastAim = "";
   revision = 0;
   private listeners = new Set<() => void>();
@@ -117,6 +139,8 @@ class Online {
         if (m.t === "welcome") {
           clearTimeout(timer);
           this.retry = 0;
+          this.netDown = this.noInternet = this.netSlow = false;
+          this.pingAt = this.rtt = 0;
           resolve();
           // Back from a dropped connection: the server resends a live table right after its
           // welcome. Silence means the match ended (or the server restarted) while this phone
@@ -152,24 +176,72 @@ class Online {
       };
       ws.onclose = () => {
         clearTimeout(timer);
-        if (this.ws !== ws) return;
-        this.ws = null;
-        this.ready = null;
-        // A match survives a dropped connection: come back to the same seat.
-        if (this.status === "playing") {
-          const wait = Math.min(8000, 1000 * 2 ** this.retry++);
-          setTimeout(() => {
-            if (this.status === "playing") void this.connect().catch(() => {});
-          }, wait);
-        } else if (this.status === "queued" || this.status === "room") {
-          this.status = "offline";
-          this.error = "Connection lost. Search again.";
-        }
-        this.notify();
+        this.lost(ws);
       };
     });
     return this.ready;
   }
+  /** The socket closed, or went silent past DEAD_MS. */
+  private lost(ws: WebSocket) {
+    if (this.ws !== ws) return;
+    this.ws = null;
+    this.ready = null;
+    this.pingAt = 0;
+    // A match survives a dropped connection: come back to the same seat.
+    if (this.status === "playing") {
+      this.netDown = true;
+      void this.probe();
+      const wait = Math.min(8000, 1000 * 2 ** this.retry++);
+      setTimeout(() => {
+        if (this.status === "playing") void this.connect().catch(() => {});
+      }, wait);
+    } else if (this.status === "queued" || this.status === "room") {
+      this.status = "offline";
+      this.error = "Connection lost. Search again.";
+    }
+    this.notify();
+  }
+  /** While reconnecting: can the phone reach the internet at all, or only not the game? */
+  private async probe() {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    try {
+      await fetch(PROBE, {
+        signal: ctl.signal,
+        mode: "no-cors",
+        cache: "no-store",
+      });
+      this.noInternet = false;
+    } catch {
+      this.noInternet = this.netDown;
+    } finally {
+      clearTimeout(t);
+    }
+    this.notify();
+  }
+  /** One ping at a time: a late reply already means slow, a missing one a dead socket. */
+  private pingTick = () => {
+    const ws = this.ws,
+      now = Date.now();
+    // A paused app (in the background, a call) skipped ticks: start over, the link may be fine.
+    if (now - this.lastTick > PING_MS * 2) this.pingAt = 0;
+    this.lastTick = now;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!this.pingAt) {
+      this.pingAt = now;
+      this.send({ t: "ping", rtt: this.rtt });
+      return;
+    }
+    const late = now - this.pingAt;
+    if (late > DEAD_MS) {
+      ws.onmessage = null;
+      this.lost(ws);
+      ws.close();
+    } else if (late > SLOW_MS && !this.netSlow) {
+      this.netSlow = true;
+      this.notify();
+    }
+  };
   async queue(venueId: string) {
     this.reset();
     this.venueId = venueId;
@@ -222,14 +294,14 @@ class Online {
     this.result = null;
     this.opponentAwayUntil = 0;
     this.opponentLeft = false;
+    this.netDown = this.netSlow = this.noInternet = this.opponentSlow = false;
     this.rematchOffered = false;
     this.rematchAsked = false;
     this.bubble = null;
     this.notify();
   }
   private stopTable() {
-    if (this.aimTimer) clearInterval(this.aimTimer);
-    this.aimTimer = null;
+    this.stopTimersOnly();
     session.endOnline();
   }
   /**
@@ -283,6 +355,7 @@ class Online {
     this.result = null;
     this.rematchAsked = this.rematchOffered = false;
     this.opponentAwayUntil = 0;
+    this.opponentSlow = false;
     this.status = "playing";
     session.endOnline();
     session.cpu = null;
@@ -308,6 +381,8 @@ class Online {
       if (a.t !== "timeout") this.send({ t: "act", action: a });
     };
     session.notify();
+    if (this.netTimer) clearInterval(this.netTimer);
+    this.netTimer = setInterval(this.pingTick, PING_MS);
     if (this.aimTimer) clearInterval(this.aimTimer);
     // Ten aim updates a second is enough for the opponent's cue to glide.
     this.aimTimer = setInterval(() => {
@@ -333,6 +408,17 @@ class Online {
     }, 100);
   }
   private receive(m: any) {
+    if (m.t === "pong") {
+      this.online = m.online;
+      if (!this.pingAt) return;
+      this.rtt = Date.now() - this.pingAt;
+      this.pingAt = 0;
+      if (this.netSlow !== this.rtt > SLOW_MS) {
+        this.netSlow = !this.netSlow;
+        this.notify();
+      }
+      return;
+    }
     if (__DEV__ && m.t !== "aim" && m.t !== "pong")
       console.info(
         "CueMaster live",
@@ -344,7 +430,6 @@ class Online {
       );
     switch (m.t) {
       case "welcome":
-      case "pong":
         this.online = m.online;
         if (m.emotes) {
           this.emotes = [...m.emotes, ...(m.emojis || [])];
@@ -406,6 +491,10 @@ class Online {
       case "opponent":
         this.opponentAwayUntil =
           m.status === "away" ? Date.now() + m.returnMs : 0;
+        this.opponentSlow = false;
+        break;
+      case "net":
+        this.opponentSlow = m.opponent === "slow";
         break;
       case "end":
         remember(null);
@@ -440,7 +529,8 @@ class Online {
   }
   private stopTimersOnly() {
     if (this.aimTimer) clearInterval(this.aimTimer);
-    this.aimTimer = null;
+    if (this.netTimer) clearInterval(this.netTimer);
+    this.aimTimer = this.netTimer = null;
   }
 }
 export const online = new Online();

@@ -732,6 +732,16 @@ export function AwayBanner({ until, name }: { until: number; name: string }) {
   );
 }
 
+/** Whose network is in trouble (this phone's or the opponent's), so nobody blames the game. */
+export function NetBanner({ text, down }: { text: string; down: boolean }) {
+  return (
+    <View style={s.away} accessibilityLiveRegion="polite">
+      <Feather name={down ? "wifi-off" : "wifi"} size={14} color="#ffb82e" />
+      <Text style={s.awayText}>{text}</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
   vsRoot: { alignItems: "center", justifyContent: "center", zIndex: 40 },
   vsEyebrow: {
