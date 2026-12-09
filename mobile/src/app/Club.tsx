@@ -28,6 +28,8 @@ import { CpuOpponent } from "../game/cpu";
 import CueShop from "./CueShop";
 import * as Crypto from "expo-crypto";
 import Constants from "expo-constants";
+import * as Application from "expo-application";
+import { tooOld } from "./outdated";
 import MatchVenues, { VenueMode } from "./MatchVenues";
 import { localWinner, eightBallNote } from "../game/localMatch";
 import React, {
@@ -1156,7 +1158,12 @@ function ClubBody() {
         allowedSkins={[0]}
       />
     );
-  if (boot || error)
+  // A build older than the server's minimum stops at the entry art, with the store as the way on.
+  const outdated = tooOld(
+    Platform.OS === "ios" ? config.minBuild?.ios : config.minBuild?.android,
+    Application.nativeBuildVersion,
+  );
+  if (boot || error || outdated)
     return (
       <ImageBackground
         source={entryArt}
@@ -1188,6 +1195,20 @@ function ClubBody() {
                   onPress={practiceOffline}
                 />
               )}
+            </>
+          ) : outdated ? (
+            <>
+              <Text style={u.body}>A new version is out.</Text>
+              <Action
+                label="Update"
+                onPress={() =>
+                  void Linking.openURL(
+                    Platform.OS === "ios"
+                      ? "https://apps.apple.com/app/id6833168163"
+                      : "https://play.google.com/store/apps/details?id=com.bonhomie.cuemaster",
+                  ).catch(() => {})
+                }
+              />
             </>
           ) : (
             <>

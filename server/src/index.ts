@@ -268,6 +268,13 @@ app.get("/config", (_req, res) =>
       ios: process.env.ADMOB_IOS_INTERSTITIAL || "",
       android: process.env.ADMOB_ANDROID_INTERSTITIAL || "",
     },
+    // The oldest app build still served (iPhone build number, Android version code); an older app
+    // shows only an Update button. 0, the default, turns it off. Apps read this from Android 16
+    // and iPhone build 23 on; builds before those never see it.
+    minBuild: {
+      ios: Number(process.env.MIN_IOS_BUILD) || 0,
+      android: Number(process.env.MIN_ANDROID_VERSION_CODE) || 0,
+    },
     urls: {
       privacy: publicUrl("/legal/privacy"),
       terms: publicUrl("/legal/terms"),

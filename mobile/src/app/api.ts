@@ -202,6 +202,8 @@ export type ProviderConfig = {
   billing?: { ios: boolean; android: boolean };
   /** Interstitial ad units; an empty one keeps interstitials off on that platform. */
   interstitial?: { ios: string; android: string };
+  /** The oldest build each platform still serves; an older app shows only an Update button. */
+  minBuild?: { ios: number; android: number };
   urls?: {
     privacy: string;
     terms: string;

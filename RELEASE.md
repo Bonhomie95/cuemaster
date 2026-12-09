@@ -64,9 +64,18 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
   `tests/determinism.test.ts` fails if anything it reaches uses the engine's own maths or `**`.
   Verified on the Android emulator and the iPhone simulator (three long computer racks each
   bit-identical to the server, same winners) and with a 26-shot match played through the app,
-  which the referee verified and paid. The server cannot ask old apps to update. **Never change
-  what detmath returns** once these builds ship: every app in players' hands would fall out of
-  step with the referee again.
+  which the referee verified and paid. The server cannot ask these or older apps to update. **Never
+  change what detmath returns** once these builds ship: every app in players' hands would fall out
+  of step with the referee again.
+- **Asking old apps to update (from the builds after version code 15 / iPhone build 22):** the server
+  sends `minBuild` in `/config` from the Render settings `MIN_ANDROID_VERSION_CODE` and
+  `MIN_IOS_BUILD`. A build below its platform's minimum stops at the entry art with "A new version
+  is out." and one Update button that opens its store page (`mobile/src/app/outdated.ts`; empty,
+  0, a missing build number or one that isn't a plain number lets the player in). Raise a minimum
+  only once that build is live in its store for everyone, or players get an Update button with
+  nothing to update to. Only builds that contain the check obey it: Android 16 and iPhone 23 on.
+  Checked on the Android emulator with a version code 12 build: a minimum of 13 showed the card
+  and Update opened the Play Store; with no minimum the app went straight to the club.
 - **Ad consent:** the app asks AdMob's consent form first (`gatherConsent`) and shows "Ad privacy
   options" in Profile when the rules require it; the AdMob message "WordWar EU consent" covers
   CueMaster's two apps. The API serves `/app-ads.txt` for AdMob's crawler. AdMob keeps both apps on
