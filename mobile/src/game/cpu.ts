@@ -1,5 +1,6 @@
 import { Ball, H, W, R, P, World, pocketCushions } from "../physics/engine";
 import { Progress } from "./progress";
+import * as det from "../physics/detmath";
 
 export type CpuStyle = "safe" | "power" | "spin" | "steady";
 export type CpuOpponent = {
@@ -148,7 +149,7 @@ function clearPath(
       0,
       Math.min(1, ((b.x - ax) * dx + (b.z - az) * dz) / d2),
     );
-    return Math.hypot(b.x - ax - t * dx, b.z - az - t * dz) < 2 * R + 0.002;
+    return det.hypot(b.x - ax - t * dx, b.z - az - t * dz) < 2 * R + 0.002;
   });
 }
 export function planCpuShot(
@@ -162,7 +163,7 @@ export function planCpuShot(
   const cue = balls.find((b) => b.id === 0)!;
   if (isBreak)
     return {
-      angle: Math.atan2(-cue.z, H / 2 - cue.x) + (random() - 0.5) * 0.018,
+      angle: det.atan2(-cue.z, H / 2 - cue.x) + (random() - 0.5) * 0.018,
       power: Math.min(1, (0.78 + skill * 0.18) * (style === "power" ? 1.1 : 1)),
       side: 0,
       top: 0,
@@ -191,13 +192,13 @@ export function planCpuShot(
       if (b.id === 8 && (rules === 4 || (last !== null && i !== last)))
         continue;
       const [px, pz] = pockets[i];
-      const d = Math.hypot(px - b.x, pz - b.z),
+      const d = det.hypot(px - b.x, pz - b.z),
         ux = (px - b.x) / d,
         uz = (pz - b.z) / d;
       const gx = b.x - 2 * R * ux,
         gz = b.z - 2 * R * uz;
       if (Math.abs(gx) > H - R || Math.abs(gz) > W - R) continue;
-      const travel = Math.hypot(gx - cue.x, gz - cue.z);
+      const travel = det.hypot(gx - cue.x, gz - cue.z);
       const cut = ((gx - cue.x) * ux + (gz - cue.z) * uz) / travel;
       if (
         cut < 0.25 ||
@@ -210,10 +211,10 @@ export function planCpuShot(
         Math.sqrt(velocity * velocity + 2 * 0.012 * 9.81 * travel) / 0.71;
       const power = Math.max(
         0.13,
-        Math.min(0.55, ((v - 0.18) / 10.82) ** (1 / 1.45)),
+        Math.min(0.55, det.pow((v - 0.18) / 10.82, 1 / 1.45)),
       );
       candidates.push({
-        angle: Math.atan2(gz - cue.z, gx - cue.x),
+        angle: det.atan2(gz - cue.z, gx - cue.x),
         power,
         // Safe players weight distance heavily and take the short ball; the rest prefer the cut.
         score: cut * 3 - travel * (style === "safe" ? 2 : 1) - d * 0.5,
@@ -246,7 +247,7 @@ export function planCpuShot(
     angle = safe
       ? safe.angle
       : target
-        ? Math.atan2(target.z - cue.z, target.x - cue.x)
+        ? det.atan2(target.z - cue.z, target.x - cue.x)
         : 0;
     power = safe?.power;
     // A safety still names a pocket, so the 8 is never left uncalled.
@@ -257,13 +258,14 @@ export function planCpuShot(
           : pockets
               .map(([px, pz], i) => ({
                 i,
-                d: Math.hypot(px - target.x, pz - target.z),
+                d: det.hypot(px - target.x, pz - target.z),
               }))
               .sort((a, b) => a.d - b.d)[0].i;
   }
   return {
     ...(rules && pocket !== undefined ? { pocket } : {}),
-    angle: angle + (random() - 0.5) * (0.003 + (1 - skill) ** 2 * 0.11),
+    angle:
+      angle + (random() - 0.5) * (0.003 + (1 - skill) * (1 - skill) * 0.11),
     power: Math.max(
       0.1,
       Math.min(
@@ -312,7 +314,7 @@ function banks(balls: Ball[], cue: Ball, eight: Ball, only: number | null) {
         tz = alongZ ? line + out * (Math.abs(pz - line) / BANK_E) : pz;
       const dx = tx - eight.x,
         dz = tz - eight.z,
-        len = Math.hypot(dx, dz),
+        len = det.hypot(dx, dz),
         ux = dx / len,
         uz = dz / len,
         toward = alongZ ? uz * out : ux * out;
@@ -330,7 +332,7 @@ function banks(balls: Ball[], cue: Ball, eight: Ball, only: number | null) {
       const gx = eight.x - 2 * R * ux,
         gz = eight.z - 2 * R * uz;
       if (Math.abs(gx) > H - R || Math.abs(gz) > W - R) continue;
-      const travel = Math.hypot(gx - cue.x, gz - cue.z),
+      const travel = det.hypot(gx - cue.x, gz - cue.z),
         cut = ((gx - cue.x) * ux + (gz - cue.z) * uz) / travel;
       if (
         cut < 0.3 ||
@@ -339,14 +341,14 @@ function banks(balls: Ball[], cue: Ball, eight: Ball, only: number | null) {
         !clearPath(balls, cx, cz, px, pz, [0, 8])
       )
         continue;
-      const d = t + Math.hypot(px - cx, pz - cz),
+      const d = t + det.hypot(px - cx, pz - cz),
         velocity = Math.sqrt(2 * 0.012 * 9.81 * (d + 0.3)) / 0.7 / cut / BANK_E,
         v = Math.sqrt(velocity * velocity + 2 * 0.012 * 9.81 * travel) / 0.71;
       found.push({
-        angle: Math.atan2(gz - cue.z, gx - cue.x),
+        angle: det.atan2(gz - cue.z, gx - cue.x),
         power: Math.max(
           0.15,
-          Math.min(0.62, ((v - 0.18) / 10.82) ** (1 / 1.45)),
+          Math.min(0.62, det.pow((v - 0.18) / 10.82, 1 / 1.45)),
         ),
         score: cut * 3 - travel - d * 0.5,
         pocket: i,
@@ -359,7 +361,7 @@ function banks(balls: Ball[], cue: Ball, eight: Ball, only: number | null) {
 function gentle(travel: number, push: number, cut = 1) {
   const velocity = Math.sqrt(2 * 0.012 * 9.81 * push) / 0.7 / cut,
     v = Math.sqrt(velocity * velocity + 2 * 0.012 * 9.81 * travel) / 0.71;
-  return Math.max(0.08, Math.min(0.4, ((v - 0.18) / 10.82) ** (1 / 1.45)));
+  return Math.max(0.08, Math.min(0.4, det.pow((v - 0.18) / 10.82, 1 / 1.45)));
 }
 /**
  * No pot or bank on the 8. Past Classic an 8 that drops uncalled loses the rack, so: send it
@@ -370,20 +372,20 @@ function eightSafety(balls: Ball[], cue: Ball, eight: Ball) {
   let pick: { angle: number; power: number; score: number } | null = null,
     nudge: { angle: number; power: number; score: number } | null = null;
   const [nx, nz] = pockets.reduce((a, p) =>
-      Math.hypot(p[0] - eight.x, p[1] - eight.z) <
-      Math.hypot(a[0] - eight.x, a[1] - eight.z)
+      det.hypot(p[0] - eight.x, p[1] - eight.z) <
+      det.hypot(a[0] - eight.x, a[1] - eight.z)
         ? p
         : a,
     ),
-    nd = Math.hypot(eight.x - nx, eight.z - nz);
+    nd = det.hypot(eight.x - nx, eight.z - nz);
   for (let k = 0; k < 24; k++) {
     const a = (k / 24) * 2 * Math.PI,
-      ux = Math.cos(a),
-      uz = Math.sin(a),
+      ux = det.cos(a),
+      uz = det.sin(a),
       gx = eight.x - 2 * R * ux,
       gz = eight.z - 2 * R * uz;
     if (Math.abs(gx) > H - R || Math.abs(gz) > W - R) continue;
-    const travel = Math.hypot(gx - cue.x, gz - cue.z),
+    const travel = det.hypot(gx - cue.x, gz - cue.z),
       cut = ((gx - cue.x) * ux + (gz - cue.z) * uz) / travel;
     if (cut < 0.25 || !clearPath(balls, cue.x, cue.z, gx, gz, [0, 8])) continue;
     const reach = Math.min(
@@ -395,12 +397,12 @@ function eightSafety(balls: Ball[], cue: Ball, eight: Ball) {
       score = cut - reach - travel * 0.5;
     if (
       cut >= 0.4 &&
-      !pockets.some(([px, pz]) => Math.hypot(px - hx, pz - hz) < 6 * R) &&
+      !pockets.some(([px, pz]) => det.hypot(px - hx, pz - hz) < 6 * R) &&
       clearPath(balls, eight.x, eight.z, hx, hz, [0, 8])
     ) {
       if (!pick || score > pick.score)
         pick = {
-          angle: Math.atan2(gz - cue.z, gx - cue.x),
+          angle: det.atan2(gz - cue.z, gx - cue.x),
           power: gentle(travel, reach + 0.15, cut),
           score,
         };
@@ -409,7 +411,7 @@ function eightSafety(balls: Ball[], cue: Ball, eight: Ball) {
     const away = (ux * (eight.x - nx) + uz * (eight.z - nz)) / nd;
     if (away > 0.5 && (!nudge || away > nudge.score))
       nudge = {
-        angle: Math.atan2(gz - cue.z, gx - cue.x),
+        angle: det.atan2(gz - cue.z, gx - cue.x),
         power: gentle(travel, 0.08, cut),
         score: away,
       };
@@ -417,8 +419,8 @@ function eightSafety(balls: Ball[], cue: Ball, eight: Ball) {
   if (pick || nudge) return pick || nudge;
   for (let k = 0; k < 24; k++) {
     const a = (k / 24) * 2 * Math.PI,
-      ux = Math.cos(a),
-      uz = Math.sin(a),
+      ux = det.cos(a),
+      uz = det.sin(a),
       reach = Math.min(
         ux > 0 ? (H - R - cue.x) / ux : ux < 0 ? (-H + R - cue.x) / ux : 9,
         uz > 0 ? (W - R - cue.z) / uz : uz < 0 ? (-W + R - cue.z) / uz : 9,

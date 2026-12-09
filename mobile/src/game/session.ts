@@ -1,4 +1,5 @@
 import { CpuOpponent, CpuShot, planCpuShot, cpuPlacement } from "./cpu";
+import * as det from "../physics/detmath";
 import { cueById } from "./cues";
 import { World, drill, P, Ball, ball, R, H, W } from "../physics/engine";
 import { Progress } from "./progress";
@@ -750,7 +751,7 @@ export class Session {
           (b) =>
             b.id === 8 ||
             b.pocketed ||
-            Math.hypot(b.x - x, b.z) >= 2 * R + 0.001,
+            det.hypot(b.x - x, b.z) >= 2 * R + 0.001,
         );
       let x = H / 2;
       if (!clear(x)) {
@@ -892,7 +893,7 @@ export class Session {
           (b) =>
             b.id === 0 ||
             b.pocketed ||
-            Math.hypot(b.x + H / 2, b.z - z) > 2.2 * R,
+            det.hypot(b.x + H / 2, b.z - z) > 2.2 * R,
         )
       )
         return { x: -H / 2, z };

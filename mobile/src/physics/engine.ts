@@ -1,4 +1,5 @@
 import table from "./table.json";
+import * as det from "./detmath";
 /** SI units. x/z is cloth, y is vertical. Solid sphere I=2mr²/5.
  * Dimensions: WPA recommended equipment specifications (2024).
  * Cloth equations: Evan Kiefl, The physics of pool/billiards (2020).
@@ -18,7 +19,7 @@ export const P = {
 };
 /** Ball-ball friction falls with slip speed: Alciatore TP A.14, mu = a + b·exp(-c·v). */
 export function throwFriction(slip: number) {
-  return 9.951e-3 + 0.108 * Math.exp(-1.088 * slip);
+  return 9.951e-3 + 0.108 * det.exp(-1.088 * slip);
 }
 export const H = P.length / 2,
   W = P.width / 2,
@@ -122,10 +123,10 @@ function restingSpin(id: number) {
   const a = (0.9 + id * 1.37) / 2,
     t = 1.02 / 2;
   return {
-    qx: Math.cos(a) * Math.sin(t),
-    qy: Math.cos(t) * Math.sin(a),
-    qz: -Math.sin(a) * Math.sin(t),
-    qw: Math.cos(a) * Math.cos(t),
+    qx: det.cos(a) * det.sin(t),
+    qy: det.cos(t) * det.sin(a),
+    qz: -det.sin(a) * det.sin(t),
+    qw: det.cos(a) * det.cos(t),
   };
 }
 export function ball(id: number, x: number, z: number): Ball {
@@ -182,7 +183,7 @@ export function kinetic(b: Ball) {
 export function moving(b: Ball) {
   return (
     !b.pocketed &&
-    (Math.hypot(b.vx, b.vz) > 1e-5 || Math.hypot(b.wx, b.wy, b.wz) > 1e-4)
+    (det.hypot(b.vx, b.vz) > 1e-5 || det.hypot(b.wx, b.wy, b.wz) > 1e-4)
   );
 }
 function approachZero(v: number, d: number) {
@@ -195,7 +196,7 @@ export function cloth(b: Ball, dt: number) {
     oz = b.wz;
   const ux = b.vx + R * b.wz,
     uz = b.vz - R * b.wx,
-    u = Math.hypot(ux, uz);
+    u = det.hypot(ux, uz);
   if (u > 1e-7) {
     const transition = u / (3.5 * P.slide * P.g),
       t = Math.min(dt, transition);
@@ -217,18 +218,18 @@ export function cloth(b: Ball, dt: number) {
   const wx = (ox + b.wx) * 0.5,
     wy = (oy + b.wy) * 0.5,
     wz = (oz + b.wz) * 0.5,
-    mag = Math.hypot(wx, wy, wz);
+    mag = det.hypot(wx, wy, wz);
   if (mag > 1e-10) {
-    const scale = Math.sin(mag * dt * 0.5) / mag,
+    const scale = det.sin(mag * dt * 0.5) / mag,
       dx = wx * scale,
       dy = wy * scale,
       dz = wz * scale,
-      dw = Math.cos(mag * dt * 0.5);
+      dw = det.cos(mag * dt * 0.5);
     const x = dw * b.qx + dx * b.qw + dy * b.qz - dz * b.qy,
       y = dw * b.qy - dx * b.qz + dy * b.qw + dz * b.qx,
       z = dw * b.qz + dx * b.qy - dy * b.qx + dz * b.qw,
       w = dw * b.qw - dx * b.qx - dy * b.qy - dz * b.qz;
-    const n = Math.hypot(x, y, z, w);
+    const n = det.hypot(x, y, z, w);
     b.qx = x / n;
     b.qy = y / n;
     b.qz = z / n;
@@ -236,7 +237,7 @@ export function cloth(b: Ball, dt: number) {
   }
 }
 function roll(b: Ball, dt: number) {
-  const v = Math.hypot(b.vx, b.vz);
+  const v = det.hypot(b.vx, b.vz);
   if (v > 1e-9) {
     const t = Math.min(dt, v / (P.roll * P.g)),
       f = Math.max(0, 1 - (P.roll * P.g * t) / v),
@@ -271,16 +272,16 @@ export class World {
     const b = this.balls.find((b) => b.id === 0);
     if (!b || b.pocketed || this.active) return false;
     if (![angle, power, side, top].every(Number.isFinite)) return false;
-    const len = Math.hypot(side, top);
+    const len = det.hypot(side, top);
     if (len > 1) {
       side /= len;
       top /= len;
     }
-    const v = 0.18 + Math.max(0, Math.min(1, power)) ** 1.45 * 10.82;
+    const v = 0.18 + det.pow(Math.max(0, Math.min(1, power)), 1.45) * 10.82;
     // Initial squirt approximation; calibrated independently from spin impulse.
     const a = angle - side * 0.025,
-      dx = Math.cos(a),
-      dz = Math.sin(a);
+      dx = det.cos(a),
+      dz = det.sin(a);
     b.vx = v * dx;
     b.vz = v * dz;
     b.wx = (2.5 * v * top * 0.5 * dz) / R;
@@ -294,7 +295,7 @@ export class World {
     while (left > 1e-10) {
       let max = 0;
       for (const b of this.balls)
-        if (!b.pocketed) max = Math.max(max, Math.hypot(b.vx, b.vz));
+        if (!b.pocketed) max = Math.max(max, det.hypot(b.vx, b.vz));
       const dt = this.contactStep(
         Math.min(left, (R * 0.12) / Math.max(max, 0.1)),
       );
@@ -348,7 +349,7 @@ export class World {
         circle(a.x - s.bx, a.z - s.bz, a.vx, a.vz, R);
         const dx = s.bx - s.ax,
           dz = s.bz - s.az,
-          len = Math.hypot(dx, dz),
+          len = det.hypot(dx, dz),
           nx = -dz / len,
           nz = dx / len;
         const d = (a.x - s.ax) * nx + (a.z - s.az) * nz,
@@ -370,7 +371,7 @@ export class World {
     const dx = b.x - a.x,
       dz = b.z - a.z,
       d2 = dx * dx + dz * dz;
-    if (d2 >= (2 * R + skin) ** 2) return;
+    if (d2 >= (2 * R + skin) * (2 * R + skin)) return;
     const d = Math.sqrt(d2),
       nx = d > 1e-10 ? dx / d : 1,
       nz = d > 1e-10 ? dz / d : 0;
@@ -394,7 +395,7 @@ export class World {
       vt = (a.vx - b.vx) * tx + (a.vz - b.vz) * tz - R * (a.wy + b.wy),
       // Vertical slip from follow/draw roll: why rolling balls throw less than stunned ones.
       vv = R * ((a.wx + b.wx) * tx + (a.wz + b.wz) * tz),
-      slip = Math.hypot(vt, vv);
+      slip = det.hypot(vt, vv);
     if (slip > 1e-9) {
       const jf = Math.min(throwFriction(slip) * j, slip / 7),
         jt = (jf * vt) / slip,
@@ -424,7 +425,7 @@ export class World {
       );
       const px = b.x - s.ax - t * dx,
         pz = b.z - s.az - t * dz,
-        d = Math.hypot(px, pz);
+        d = det.hypot(px, pz);
       if (d >= R || d < 1e-10) continue;
       const nx = px / d,
         nz = pz / d;
@@ -446,7 +447,7 @@ export class World {
         wt = b.wx * tx + b.wz * tz,
         vt = b.vx * tx + b.vz * tz + R * (NOSE_COS * b.wy + NOSE_SIN * wn),
         vs = NOSE_SIN * (vn + imp / 2) - R * wt,
-        slip = Math.hypot(vt, vs);
+        slip = det.hypot(vt, vs);
       if (slip > 1e-9) {
         const jf = Math.min(P.cushionFriction * imp, slip / 3.5),
           jt = (jf * vt) / slip,
@@ -476,7 +477,7 @@ export class World {
       this.emit(
         "pocket",
         b.id,
-        Math.hypot(b.vx, b.vz),
+        det.hypot(b.vx, b.vz),
         undefined,
         pocketIndex(b.x, b.z),
       );
@@ -491,7 +492,7 @@ export class World {
         (b) =>
           b.id !== 0 &&
           !b.pocketed &&
-          Math.hypot(b.x - x, b.z - z) < 2 * R + 0.001,
+          det.hypot(b.x - x, b.z - z) < 2 * R + 0.001,
       )
     )
       return false;
@@ -505,7 +506,7 @@ export class World {
             ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz),
           ),
         );
-      if (Math.hypot(x - s.ax - t * dx, z - s.az - t * dz) < R) return false;
+      if (det.hypot(x - s.ax - t * dx, z - s.az - t * dz) < R) return false;
     }
     const b = this.balls.find((b) => b.id === 0)!;
     Object.assign(b, ball(0, x, z));
@@ -533,7 +534,7 @@ function dailyLayout(key: string): Ball[] {
     for (let i = 0; i < 200; i++) {
       const x = x0 + rand() * (x1 - x0),
         z = (rand() - 0.5) * (2 * W - 6 * R);
-      if (balls.every((b) => Math.hypot(b.x - x, b.z - z) > 5 * R)) {
+      if (balls.every((b) => det.hypot(b.x - x, b.z - z) > 5 * R)) {
         balls.push(ball(id, x, z));
         return;
       }
@@ -695,7 +696,7 @@ export const LUCKY = { x: 0, z: 0, rings: [0.06, 0.13, 0.22, 0.33] };
 /** The ring the cue ball came to rest in, innermost first; -1 off the rings or in a pocket. */
 export function luckyRing(b: Ball) {
   if (b.pocketed) return -1;
-  const d = Math.hypot(b.x - LUCKY.x, b.z - LUCKY.z);
+  const d = det.hypot(b.x - LUCKY.x, b.z - LUCKY.z);
   return LUCKY.rings.findIndex((r) => d <= r);
 }
 export function drill(name: string): Ball[] {
