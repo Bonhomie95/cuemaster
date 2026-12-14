@@ -1,22 +1,50 @@
 import { Session, seededRandom } from "../../mobile/src/game/session";
-import { planCpuShot, cpuPlacement } from "../../mobile/src/game/cpu";
+import {
+  planCpuShot,
+  cpuPlacement,
+  planPlacement,
+} from "../../mobile/src/game/cpu";
 import { localWinner } from "../../mobile/src/game/localMatch";
 import { randomUUID } from "node:crypto";
 /**
  * Play a whole CPU match the way a device would: the player is driven by the planner at
  * near-perfect skill, the rival by the match seed. Returns the action record a client sends.
+ * `placement` is the rack's ball-in-hand placement (Session.botPlacement); `foulFirst` makes
+ * the player's first shot after the break hit nothing, handing the rival ball in hand.
  */
-export function playCpuMatch(opponent: any, seed: number, rules = 0) {
+export function playCpuMatch(
+  opponent: any,
+  seed: number,
+  rules = 0,
+  placement = 0,
+  foulFirst = false,
+) {
   const s = new Session();
   s.cpu = opponent;
   s.matchRules = true;
   s.rules = rules;
   s.rng = seededRandom(seed);
   s.now = () => 0;
+  s.botPlacement = placement;
   s.reset("break");
+  // How often the rival placed ball in hand for a pot (the new placement found a spot).
+  let placedByPlan = 0;
   const settle = () => {
     let n = 0;
-    while ((s.running || s.cpuTurn) && n++ < 20000) s.update(0.1);
+    while ((s.running || s.cpuTurn) && n++ < 20000) {
+      const held = s.cpuTurn && s.placement;
+      const found =
+        held &&
+        !!planPlacement(
+          s.world.balls,
+          s.progress,
+          s.headStringPlacement,
+          opponent.skill,
+          () => 0.5,
+        );
+      s.update(0.1);
+      if (placement && found && !s.placement) placedByPlan++;
+    }
   };
   s.angle = 0.007;
   s.power = 0.9;
@@ -27,6 +55,13 @@ export function playCpuMatch(opponent: any, seed: number, rules = 0) {
       const pos = cpuPlacement(s.world.balls, s.headStringPlacement);
       if (!pos || !s.placeCue(pos.x, pos.z)) break;
     }
+    if (foulFirst && turn === 0 && s.progress.turn === 0) {
+      // Straight into the nearest cushion, away from every ball: no ball hit is a foul.
+      Object.assign(s, { angle: Math.PI, power: 0.12, side: 0, top: 0 });
+      s.shoot();
+      settle();
+      continue;
+    }
     const shot = planCpuShot(s.world.balls, s.progress, 0.98, false, () => 0.5);
     Object.assign(s, shot);
     s.shoot();
@@ -36,6 +71,7 @@ export function playCpuMatch(opponent: any, seed: number, rules = 0) {
     actions: s.actions,
     finished: s.progress.finished,
     winner: localWinner(s.progress),
+    placedByPlan,
   };
 }
 type Call = (

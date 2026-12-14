@@ -13,6 +13,7 @@ parentPort!.on("message", (job) => {
               job.match.seed,
               job.match.actions,
               job.match.rules || 0,
+              job.match.placement || 0,
             )
           : verifyReplay(job.drill, job.shots, job.targets),
     });

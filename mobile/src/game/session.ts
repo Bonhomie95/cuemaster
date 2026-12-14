@@ -1,4 +1,10 @@
-import { CpuOpponent, CpuShot, planCpuShot, cpuPlacement } from "./cpu";
+import {
+  CpuOpponent,
+  CpuShot,
+  planCpuShot,
+  cpuPlacement,
+  planPlacement,
+} from "./cpu";
 import * as det from "../physics/detmath";
 import { cueById } from "./cues";
 import { World, drill, P, Ball, ball, R, H, W } from "../physics/engine";
@@ -268,6 +274,8 @@ export const skins: Skin[] = [
     "#f0d27a",
   ),
 ];
+/** Seconds a rival's placed cue ball takes to slide to its spot on screen. */
+const GLIDE = 0.7;
 export class Session {
   /** Injected so a headless replay on the server makes the same CPU decisions. */
   rng: () => number = Math.random;
@@ -288,6 +296,16 @@ export class Session {
   cpuSerial = -1;
   /** Where the computer's cue pointed when it chose its shot; it swings from there. */
   cpuFrom = 0;
+  /**
+   * How the computer takes ball in hand: 0 at the first free spot near the head spot, as every
+   * app up to Android 16 and iPhone 23 played it; 1 behind a ball for a straight pot. A rack
+   * keeps the value the server stored when it started, so the referee replays it the same way.
+   */
+  botPlacement = 0;
+  /** Extra think time this turn while the computer's placed ball slides into place. */
+  cpuLag = 0;
+  /** A rival's placement, drawn sliding over from where the ball was. Drawing only. */
+  glide: { x: number; z: number; at: number } | null = null;
   /** How long a rival's shot has waited for its cue to finish swinging onto the line. */
   strikeWait = 0;
   /** When a clock last ran out (0: not this rack) and whose it was, for the call-out. */
@@ -454,6 +472,8 @@ export class Session {
       for (const seq of this.confirmed.keys())
         if (seq <= this.localSeq) this.confirmed.delete(seq);
     }
+    // The rival's placed ball finishes sliding to its spot before anything else is played.
+    if (this.gliding) return;
     const next = this.inbox[0];
     if (next && next.seq <= this.localSeq) this.inbox.shift();
     else if (next && next.seq === this.localSeq + 1) {
@@ -517,6 +537,7 @@ export class Session {
       this.cpuSerial = this.turnSerial;
       this.cpuWait = 0;
       this.cpuPlan = null;
+      this.cpuLag = 0;
     }
     this.cpuWait += Math.min(0.1, Math.max(0, dt));
     if (this.cpuWait < 1.2) return;
@@ -529,9 +550,22 @@ export class Session {
       return;
     }
     if (this.placement) {
-      const pos = cpuPlacement(this.world.balls, this.headStringPlacement);
-      if (pos) this.placeCue(pos.x, pos.z);
-      else return;
+      const pos =
+        (this.botPlacement &&
+          planPlacement(
+            this.world.balls,
+            this.progress,
+            this.headStringPlacement,
+            this.cpu!.skill,
+            this.rng,
+            this.cpu!.style,
+          )) ||
+        cpuPlacement(this.world.balls, this.headStringPlacement);
+      if (!pos) return;
+      this.placeCue(pos.x, pos.z);
+      // The ball slides to its spot before the cue comes round. Timing only: the shot struck
+      // is the plan either way, so the referee's replay is unchanged.
+      this.cpuLag = GLIDE;
     }
     if (!this.cpuPlan) {
       this.cpuPlan = planCpuShot(
@@ -550,13 +584,16 @@ export class Session {
     // Swing onto the line the short way round, settle, draw the cue back, play. The clock
     // changes only the look: the shot struck is the plan, as the referee replays it.
     const plan = this.cpuPlan,
-      swing = Math.min(1, (this.cpuWait - 1.2) / 0.9);
+      start = 1.2 + this.cpuLag,
+      swing = Math.min(1, Math.max(0, (this.cpuWait - start) / 0.9));
     this.angle =
       this.cpuFrom +
       wrap(plan.angle - this.cpuFrom) * swing * swing * (3 - 2 * swing);
     this.power =
-      plan.power * 0.9 * Math.min(1, Math.max(0, (this.cpuWait - 2.4) / 0.4));
-    if (this.cpuWait > 3.1) {
+      plan.power *
+      0.9 *
+      Math.min(1, Math.max(0, (this.cpuWait - start - 1.2) / 0.4));
+    if (this.cpuWait > start + 1.9) {
       Object.assign(this, this.cpuPlan);
       this.cpuPlan = null;
       this.cpuWait = 0;
@@ -714,6 +751,8 @@ export class Session {
     this.top = 0;
     this.camera = "table";
     this.placement = false;
+    this.glide = null;
+    this.cpuLag = 0;
     // Before the break the breaker may move the cue ball behind the head string.
     this.inHand = this.inHandLine = name === "break";
     this.lifted = false;
@@ -900,13 +939,41 @@ export class Session {
     }
     return { x: -H / 2, z: 0 };
   }
-  /** The player holds a scratched cue ball: nothing is on the cloth until they tap to place it. */
+  /**
+   * A scratched cue ball in hand: nothing is on the cloth until it is placed. Drawn for the
+   * rival too, so its placement slides out from where the ball was shown.
+   */
   get cueInHand() {
     return (
-      this.placement &&
-      !this.cpuTurn &&
-      !!this.world.balls.find((b) => b.id === 0)?.pocketed
+      this.placement && !!this.world.balls.find((b) => b.id === 0)?.pocketed
     );
+  }
+  /** This player may move the cue ball before shooting: ball in hand after a foul. */
+  get showsInHand() {
+    return (
+      this.inHand &&
+      this.shots > 0 &&
+      !this.cpuTurn &&
+      !this.running &&
+      !this.replaying &&
+      !this.progress.finished
+    );
+  }
+  get gliding() {
+    return !!this.glide && this.now() - this.glide.at < GLIDE * 1000;
+  }
+  /** Where the cue ball is drawn while a rival's placement slides there, else null. */
+  glidePoint() {
+    const g = this.glide;
+    if (!g) return null;
+    const t = (this.now() - g.at) / (GLIDE * 1000);
+    if (t >= 1 || t < 0) {
+      this.glide = null;
+      return null;
+    }
+    const cue = this.world.balls.find((b) => b.id === 0)!,
+      e = t * t * (3 - 2 * t);
+    return { x: g.x + (cue.x - g.x) * e, z: g.z + (cue.z - g.z) * e };
   }
   /** Take the cue ball back into hand to place it again; ball in hand lasts until the shot. */
   pickUpCue() {
@@ -929,8 +996,11 @@ export class Session {
       this.notify();
       return false;
     }
+    const cue = this.world.balls.find((b) => b.id === 0)!;
+    const from = cue.pocketed ? this.inHandSpot() : { x: cue.x, z: cue.z };
     if (!this.world.placeCue(x, z)) return false;
     if (commit) {
+      if (this.cpuTurn) this.glide = { ...from, at: this.now() };
       this.placement = this.lifted = false;
       this.headStringPlacement = false;
       this.usedPlacement = !this.matchRules;
@@ -1407,11 +1477,13 @@ export function replayMatch(
   seed: number,
   actions: Action[],
   rules = 0,
+  placement = 0,
 ) {
   const s = new Session();
   s.cpu = opponent;
   s.matchRules = true;
   s.rules = rules;
+  s.botPlacement = placement;
   s.rng = seededRandom(seed);
   s.now = () => 0;
   s.reset("break");

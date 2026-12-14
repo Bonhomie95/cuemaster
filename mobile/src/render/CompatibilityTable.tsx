@@ -103,7 +103,15 @@ export default function CompatibilityTable() {
   const skin = skins[session.skin];
   const diameter = 2 * R * scale;
   const cue = session.world.balls.find((b) => b.id === 0);
-  const guide = cue && canAim() && !cue.pocketed && !session.placement;
+  const guide =
+    cue && canAim() && !cue.pocketed && !session.placement && !session.gliding;
+  // Ball in hand after a foul: a ring pulses round the cue ball (or where it waits in hand).
+  const ring = session.showsInHand
+    ? cue?.pocketed
+      ? session.inHandSpot()
+      : cue
+    : null;
+  const slide = session.glidePoint();
   const ghost = session.ghost?.world.balls.find((b) => b.id === 0);
   const rules = session.progress,
     called = session.running ? rules.called : session.calledPocket,
@@ -270,8 +278,24 @@ export default function CompatibilityTable() {
                   }}
                 />
               )}
+              {ring && (
+                <View
+                  style={{
+                    position: "absolute",
+                    left: (ring.x + H) * scale - diameter * 0.9,
+                    top: (ring.z + W) * scale - diameter * 0.9,
+                    width: diameter * 1.8,
+                    height: diameter * 1.8,
+                    borderRadius: diameter,
+                    borderWidth: Math.max(2, diameter * 0.2),
+                    borderColor: "#ffd98a",
+                    opacity: 0.6 + 0.3 * Math.sin(Date.now() / 250),
+                  }}
+                />
+              )}
               {session.world.balls
                 .filter((ball) => !ball.pocketed)
+                .map((b) => (b.id === 0 && slide ? { ...b, ...slide } : b))
                 .map((ball) => (
                   <View
                     key={ball.id}

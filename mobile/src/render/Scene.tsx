@@ -333,6 +333,8 @@ function Balls() {
       m.visible = d < 0.35;
       let x = old.x + (b.x - old.x) * a,
         z = old.z + (b.z - old.z) * a;
+      const slide = b.id === 0 ? session.glidePoint() : null;
+      if (slide) ({ x, z } = slide);
       if (b.pocketed) {
         // Roll over the lip into the black while falling, instead of sinking in place. Aim one
         // ball radius past the lip: a side pocket's disc centre sits short of it.
@@ -586,6 +588,38 @@ function InHandBall() {
     </mesh>
   );
 }
+/** Ball in hand after a foul: a ring pulses round the cue ball (or the ghost) while it can move. */
+function InHandRing() {
+  const mesh = useRef<T.Mesh>(null);
+  useFrame(({ clock }) => {
+    const m = mesh.current;
+    if (!m) return;
+    m.visible = session.showsInHand;
+    if (!m.visible) return;
+    const cue = session.world.balls.find((b) => b.id === 0)!;
+    const at = cue.pocketed ? session.inHandSpot() : cue;
+    const pulse = Math.sin(clock.elapsedTime * 4);
+    m.position.set(at.x, 0.004, at.z);
+    m.scale.setScalar(1 + 0.12 * pulse);
+    (m.material as T.MeshBasicMaterial).opacity = 0.6 + 0.3 * pulse;
+  });
+  return (
+    <mesh
+      ref={mesh}
+      rotation={[-Math.PI / 2, 0, 0]}
+      visible={false}
+      renderOrder={5}
+    >
+      <ringGeometry args={[R * 1.35, R * 1.75, 48]} />
+      <meshBasicMaterial
+        color="#ffd98a"
+        transparent
+        opacity={0.8}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
 function Rod({
   length,
   radius,
@@ -626,12 +660,14 @@ function Aim() {
     guide.current.visible =
       !session.running &&
       !session.placement &&
+      !session.gliding &&
       !b.pocketed &&
       !session.progress.finished &&
       !session.progress.breakChoice;
     cue.current.visible =
       (!session.running || elapsed < 0.09) &&
       !session.placement &&
+      !session.gliding &&
       !b.pocketed &&
       !session.progress.finished &&
       !session.progress.breakChoice;
@@ -1127,6 +1163,7 @@ export function Scene({
       <Balls />
       <GhostBall />
       <InHandBall />
+      <InHandRing />
       <PocketCalls />
       <Aim />
       <mesh

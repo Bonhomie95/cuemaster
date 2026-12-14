@@ -140,6 +140,8 @@ type Launch = {
   seed?: number;
   /** The match's rules tier, as the server recorded it. */
   rules?: number;
+  /** How the computer takes ball in hand in this rack, as the server recorded it. */
+  placement?: number;
 };
 /** Where an open house or pass-and-play rack keeps its shot record on this phone. */
 const rackKey = (matchId: string) => "localMatch." + matchId;
@@ -635,6 +637,7 @@ function ClubBody() {
     session.cueIds = [player?.selectedCue || "club", "club"];
     session.skin = v.skin;
     session.rules = l.rules || 0;
+    session.botPlacement = l.placement || 0;
     session.reset(l.drill);
     if (l.kind === "local" && l.matchId) {
       // Every action goes to the phone's storage, so an open rack can be rebuilt after the app
@@ -671,6 +674,8 @@ function ClubBody() {
         requestId: entryRequest.current.id,
         mode,
         rules: RULES_KNOWN,
+        // The computer places ball in hand for a straight pot (Session.botPlacement).
+        placement: 1,
       });
       setPlayer(result.player);
       entryRequest.current = null;
@@ -683,6 +688,7 @@ function ClubBody() {
           opponent: result.match.opponent,
           seed: result.match.seed,
           rules: result.match.rules,
+          placement: result.match.placement,
         },
         v,
       );
@@ -701,6 +707,7 @@ function ClubBody() {
           opponent: m.opponent || undefined,
           seed: m.seed,
           rules: m.rules,
+          placement: m.placement,
         },
         v,
         true,

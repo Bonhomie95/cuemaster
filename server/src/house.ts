@@ -3,6 +3,7 @@ import type { Db } from "mongodb";
 import {
   planCpuShot,
   cpuPlacement,
+  planPlacement,
   formSkill,
   type CpuStyle,
 } from "../../mobile/src/game/cpu";
@@ -279,8 +280,18 @@ export function houseTurn(
   style: CpuStyle,
   random = Math.random,
 ): Action | null {
+  // Ball in hand goes behind a ball for a straight pot, as a person would put it. The server
+  // sends the exact spot, so every app version shows it the same way.
   if (s.placement) {
-    const pos = cpuPlacement(s.world.balls, s.headStringPlacement);
+    const pos =
+      planPlacement(
+        s.world.balls,
+        s.progress,
+        s.headStringPlacement,
+        skill,
+        random,
+        style,
+      ) || cpuPlacement(s.world.balls, s.headStringPlacement);
     return pos ? { t: "place", x: pos.x, z: pos.z } : null;
   }
   return {

@@ -1102,14 +1102,7 @@ function Game({
   // After the opponent's foul the cue ball can be moved, though it may never have left the
   // cloth. A run-out clock has its own banner.
   const ballInHand =
-    paidMatch &&
-    session.inHand &&
-    session.shots > 0 &&
-    !session.cpuTurn &&
-    !session.running &&
-    !session.replaying &&
-    !session.progress.finished &&
-    session.progress.foul !== "Time expired"
+    paidMatch && session.showsInHand && session.progress.foul !== "Time expired"
       ? "BALL IN HAND"
       : "";
   const compact = height < 560;

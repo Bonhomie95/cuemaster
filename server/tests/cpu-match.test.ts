@@ -27,6 +27,8 @@ test("CPU entries preserve rivals on retry and update separate adaptive records 
     };
     const first = await call("/local-matches/start", "POST", request);
     assert.equal(first.match.opponent.kind, "cpu");
+    // An app from before ball-in-hand placements sends none and keeps the one it plays.
+    assert.equal(first.match.placement, 0);
     const skill = first.match.opponent.skill;
     const retry = await call("/local-matches/start", "POST", request);
     assert.deepEqual(retry.match.opponent, first.match.opponent);

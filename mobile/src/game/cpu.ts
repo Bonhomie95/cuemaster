@@ -439,6 +439,80 @@ function eightSafety(balls: Ball[], cue: Ball, eight: Ball) {
   }
   return null;
 }
+/**
+ * Ball in hand as a person plays it: the cue ball goes a short way back on a legal ball's line
+ * to a pocket, for an easy pot. Weaker rivals leave themselves a longer shot with some cut.
+ * Candidates are scored with the shot planner's own sums, so the shot that follows is usually
+ * the one set up. Null when nothing fits; the caller falls back to `cpuPlacement`. Apps up to Android 16 and iPhone 23 never use it offline: the referee
+ * replays their racks with `cpuPlacement` (see `Session.botPlacement`).
+ */
+export function planPlacement(
+  balls: Ball[],
+  progress: Progress,
+  headString: boolean,
+  skill: number,
+  random: () => number,
+  style: CpuStyle = "steady",
+): { x: number; z: number } | null {
+  const w = new World(balls);
+  const rules = progress.rules,
+    last = rules === 3 ? progress.lastPocket() : null;
+  const legal = balls.filter(
+    (b) =>
+      b.id &&
+      !b.pocketed &&
+      !progress.targetWarning(
+        b.id,
+        false,
+        balls.map((b) => b.id),
+      ),
+  );
+  // A few millimetres clear of every ball, cushion and jaw, so the phone's own check agrees.
+  const roomy = (x: number, z: number) =>
+    (!headString || x <= -H / 2 - 0.004) &&
+    [0, 0.003, -0.003].every(
+      (d) => w.placeCue(x + d, z) && w.placeCue(x, z + d),
+    );
+  const slack = 1 - Math.max(0, Math.min(1, skill)),
+    back = 0.14 + random() * 0.12 + slack * 0.3,
+    turn = (random() - 0.5) * slack * 0.6,
+    cut = det.cos(turn),
+    sin = det.sin(turn);
+  let best: { x: number; z: number; score: number } | null = null;
+  for (const b of legal)
+    for (let i = 0; i < pockets.length; i++) {
+      if (b.id === 8 && (rules === 4 || (last !== null && i !== last)))
+        continue;
+      const [px, pz] = pockets[i];
+      const d = det.hypot(px - b.x, pz - b.z),
+        ux = (px - b.x) / d,
+        uz = (pz - b.z) / d;
+      const gx = b.x - 2 * R * ux,
+        gz = b.z - 2 * R * uz,
+        // The cue ball's way in to the ghost ball, turned off the pocket line by the cut.
+        vx = ux * cut - uz * sin,
+        vz = ux * sin + uz * cut;
+      // Behind the head string it goes on the same line, as far back as that takes.
+      const travel =
+          headString && vx > 0
+            ? Math.max(back, (gx + H / 2 + 0.004) / vx)
+            : back,
+        x = gx - travel * vx,
+        z = gz - travel * vz;
+      if (
+        travel > 1.6 ||
+        Math.abs(gx) > H - R ||
+        Math.abs(gz) > W - R ||
+        !roomy(x, z) ||
+        !clearPath(balls, x, z, gx, gz, [0, b.id]) ||
+        !clearPath(balls, b.x, b.z, px, pz, [0, b.id])
+      )
+        continue;
+      const score = cut * 3 - travel * (style === "safe" ? 2 : 1) - d * 0.5;
+      if (!best || score > best.score) best = { x, z, score };
+    }
+  return best && { x: best.x, z: best.z };
+}
 export function cpuPlacement(
   balls: Ball[],
   headString: boolean,

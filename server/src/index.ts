@@ -360,15 +360,23 @@ const shotInput = z.object({
 });
 const shot = shotInput.strict();
 const CPU_WIN_XP = 30;
+/**
+ * The newest way the computer takes ball in hand (`Session.botPlacement`). A rack keeps the
+ * one it started with: apps that send none (Android 16, iPhone 23 and older) get 0, the one
+ * they play, so their wins still replay the same here.
+ */
+const BOT_PLACEMENT = 1;
 // Embedded match state makes charging and retry protection a single atomic write.
 app.post("/local-matches/start", required, async (req: any, res) => {
-  const { venueId, requestId, mode, rules } = z
+  const { venueId, requestId, mode, rules, placement } = z
     .object({
       venueId: z.string(),
       requestId: z.string().uuid(),
       mode: z.enum(["local", "cpu"]).default("local"),
       // The highest rules tier the app plays; apps from before tiers send none and get Classic.
       rules: z.number().int().min(0).max(99).default(0),
+      // The newest computer ball-in-hand placement the app plays; older apps send none.
+      placement: z.number().int().min(0).max(99).default(0),
     })
     .parse(req.body);
   const v = venues.find((v) => v.id === venueId);
@@ -389,6 +397,7 @@ app.post("/local-matches/start", required, async (req: any, res) => {
     entry: v.entry,
     mode,
     rules: Math.min(v.rules, rules),
+    placement: mode === "cpu" ? Math.min(BOT_PLACEMENT, placement) : 0,
     opponent:
       mode === "cpu"
         ? makeCpu(u.stats || {}, randomBytes(4).readUInt32BE(), u.avatar)
@@ -469,6 +478,7 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
         match.seed,
         actions,
         match.rules || 0,
+        match.placement || 0,
       );
       verified = result.finished && result.winner === 0;
     } catch (e) {
@@ -907,7 +917,8 @@ const replayCpuMatch = (
   seed: number,
   actions: any[],
   rules: number,
-) => referee({ match: { opponent, seed, actions, rules } }, 40000);
+  placement: number,
+) => referee({ match: { opponent, seed, actions, rules, placement } }, 40000);
 const replayLucky = (shot: object) => referee({ lucky: shot }, 12000);
 app.post(
   "/practice/complete",
