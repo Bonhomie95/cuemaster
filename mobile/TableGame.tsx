@@ -39,7 +39,7 @@ import { coinsShort, flag, type Player } from "./src/app/api";
 import { Avatar as Look } from "./src/app/avatar";
 import { Press, Enter, Tap } from "./src/app/motion";
 import { afterMatch, prepareInterstitial } from "./src/app/ads";
-import { warn, yourTurn } from "./src/app/feedback";
+import { warn, yourTurn, youBreak } from "./src/app/feedback";
 import { online } from "./src/game/online";
 import { setSound } from "./src/app/sound";
 import {
@@ -503,7 +503,12 @@ function BallBadge({
       {id > 8 && (
         <View style={[s.ballStripe, { backgroundColor: ballColors[id] }]} />
       )}
-      <Text style={s.ballDigit}>{id}</Text>
+      <Text
+        allowFontScaling={false}
+        style={[s.ballDigit, id > 9 && s.ballDigits]}
+      >
+        {id}
+      </Text>
       {potted && <View style={s.potSlash} />}
     </Animated.View>
   );
@@ -1073,6 +1078,40 @@ function Game({
     if (fouled && !lastFoul.current) warn();
     lastFoul.current = fouled;
   }, [fouled]);
+  // Who opens each rack against a rival, once the VS card has gone, with a double buzz when it
+  // is this player.
+  const introUntil = Math.max(cpuIntro, online.match?.introUntil ?? 0);
+  useEffect(() => {
+    const wait = introUntil - Date.now();
+    if (wait <= 0) return;
+    const t = setTimeout(() => setTick((n) => n + 1), wait + 20);
+    return () => clearTimeout(t);
+  }, [introUntil]);
+  const breaker =
+    holder >= 0 &&
+    session.shots === 0 &&
+    !session.progress.finished &&
+    Date.now() > introUntil
+      ? holder === 0
+        ? "YOU BREAK"
+        : `${session.opponentName.toUpperCase()} BREAKS`
+      : "";
+  useEffect(() => {
+    if (breaker === "YOU BREAK") youBreak();
+  }, [breaker]);
+  // After the opponent's foul the cue ball can be moved, though it may never have left the
+  // cloth. A run-out clock has its own banner.
+  const ballInHand =
+    paidMatch &&
+    session.inHand &&
+    session.shots > 0 &&
+    !session.cpuTurn &&
+    !session.running &&
+    !session.replaying &&
+    !session.progress.finished &&
+    session.progress.foul !== "Time expired"
+      ? "BALL IN HAND"
+      : "";
   const compact = height < 560;
   const tableHeight = stageHeight(width, height);
   // The table is full bleed to the glass; only the HUD keeps clear of the notch and the home
@@ -1115,6 +1154,8 @@ function Game({
           stamp={session.timedOut}
         />
         <Announcement text="CALL A POCKET" stamp={session.callRefused} />
+        <Announcement text={breaker} />
+        <Announcement text={ballInHand} />
         {isOnline && online.match && (
           <VsIntro
             until={online.match.introUntil}
@@ -1398,40 +1439,43 @@ function Game({
               onPress={() => session.pickUpCue()}
             />
           ) : null}
-          {!paidMatch &&
-            (session.canReplay || session.progress.returned.length > 0) && (
-              <View
-                style={s.pottedRow}
-                accessibilityLiveRegion="polite"
-                accessibilityLabel={
-                  session.progress.returned.length
-                    ? `Potted: ${session.progress.returned.join(", ")}`
-                    : "No balls potted yet"
-                }
-              >
-                {!paidMatch && session.canReplay && (
-                  <Tap
-                    accessibilityRole="button"
-                    accessibilityLabel="Watch replay of the last shot"
-                    hitSlop={8}
-                    onPress={() => session.startReplay()}
-                    style={({ pressed }) => [
-                      s.replayPill,
-                      pressed && { opacity: 0.7 },
-                    ]}
-                  >
-                    <Text style={s.replayPillText}>▶ REPLAY</Text>
-                  </Tap>
-                )}
-                {session.progress.returned.map((id) => (
-                  <BallBadge
-                    key={id}
-                    id={id}
-                    recent={session.progress.shotPots.includes(id)}
-                  />
-                ))}
-              </View>
-            )}
+          {/* Potted balls line up on the bottom rail in the order they dropped, like a table's
+              ball return, so a ball potted on an open table is seen before groups are decided. */}
+          {((!paidMatch && session.canReplay) ||
+            session.progress.returned.length > 0) && (
+            <View
+              style={s.pottedRow}
+              pointerEvents="box-none"
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={
+                session.progress.returned.length
+                  ? `Potted: ${session.progress.returned.join(", ")}`
+                  : "No balls potted yet"
+              }
+            >
+              {!paidMatch && session.canReplay && (
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityLabel="Watch replay of the last shot"
+                  hitSlop={8}
+                  onPress={() => session.startReplay()}
+                  style={({ pressed }) => [
+                    s.replayPill,
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  <Text style={s.replayPillText}>▶ REPLAY</Text>
+                </Tap>
+              )}
+              {session.progress.returned.map((id) => (
+                <BallBadge
+                  key={id}
+                  id={id}
+                  recent={session.progress.shotPots.includes(id)}
+                />
+              ))}
+            </View>
+          )}
         </View>
         {paidMatch && shownResult && (
           <ResultCard
@@ -1998,6 +2042,14 @@ const s = StyleSheet.create({
     lineHeight: 10,
     textAlign: "center",
     borderRadius: 7,
+  },
+  // Two digits (10 to 15) need a wider spot and a smaller face, or they clip to "1".
+  ballDigits: {
+    width: 13,
+    height: 11,
+    lineHeight: 11,
+    fontSize: 7,
+    letterSpacing: -0.4,
   },
   potSlash: {
     position: "absolute",

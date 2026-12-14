@@ -39,6 +39,15 @@ export const yourTurn = () => {
   if (Platform.OS === "web") return;
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 };
+/** The opening break is this player's: the turn sound and two heavy taps, unlike any other. */
+export const youBreak = () => {
+  sfx("turn", 0.7);
+  if (Platform.OS === "web") return;
+  const hit = () =>
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+  hit();
+  setTimeout(hit, 160);
+};
 export const warn = () => {
   sfx("error", 0.6);
   if (Platform.OS === "web") return;
