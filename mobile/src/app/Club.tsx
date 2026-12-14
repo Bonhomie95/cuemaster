@@ -51,6 +51,8 @@ import {
   useWindowDimensions,
   Platform,
   Linking,
+  BackHandler,
+  ToastAndroid,
 } from "react-native";
 import {
   SafeAreaProvider,
@@ -346,6 +348,17 @@ function ClubBody() {
     [deleteText, setDeleteText] = useState("");
   useEffect(() => {
     if (page !== "shop") setShopFrom("home");
+  }, [page]);
+  // The pages behind this one, for Android's back button. Home is the root; going to the page
+  // on top (by back or by a button) steps back rather than adding to the trail.
+  const trail = useRef<Page[]>([]);
+  const lastPage = useRef<Page>(page);
+  useEffect(() => {
+    const t = trail.current;
+    if (page === "home") trail.current = [];
+    else if (t[t.length - 1] === page) t.pop();
+    else t.push(lastPage.current);
+    lastPage.current = page;
   }, [page]);
   useEffect(() => {
     if (page === "profile") void adPrivacyOptionsRequired().then(setAdPrivacy);
@@ -709,6 +722,31 @@ function ClubBody() {
     kind: SearchKind;
     code?: string;
   } | null>(null);
+  // Android's back button: the table and open dialogs handle their own; a search is called off;
+  // a page steps back to the one before it; at home a second press within 2 s leaves the app.
+  const backState = useRef({ page, search, launch, offline, player });
+  backState.current = { page, search, launch, offline, player };
+  const exitArmed = useRef(0);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      const { page, search, launch, offline, player } = backState.current;
+      if (launch || offline) return false;
+      if (search) {
+        online.cancel();
+        setSearch(null);
+        return true;
+      }
+      if (player && page !== "home") {
+        setPage(trail.current[trail.current.length - 1] || "home");
+        return true;
+      }
+      if (Date.now() - exitArmed.current < 2000) return false;
+      exitArmed.current = Date.now();
+      ToastAndroid.show("Press back again to exit", ToastAndroid.SHORT);
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
   // An invite link (cuemaster://join/CODE) drops the player straight onto the friend's table.
   const [invite, setInvite] = useState("");
   useEffect(() => {
@@ -1002,6 +1040,7 @@ function ClubBody() {
       visible={reward !== null}
       transparent
       animationType="fade"
+      onRequestClose={() => setReward(null)}
     >
       <View style={u.scrim}>
         <ScrollView

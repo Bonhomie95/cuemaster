@@ -1012,9 +1012,22 @@ function Game({
     "skins" | "drills" | "spin" | "settings" | "quit" | "you" | "rival" | null
   >(null);
   const [code, setCode] = useState("");
+  // Android's back button: the quit dialog during a rack; once the result is up it leaves the
+  // table as "Leave table" does; while the result is on its way it does nothing.
+  const leaving = useRef(false);
+  const onBack = useRef(() => {});
+  onBack.current = () => {
+    if (paidMatch && shownResult) {
+      if (leaving.current) return;
+      leaving.current = true;
+      void afterMatch(adFree)
+        .then(() => onExit?.())
+        .finally(() => (leaving.current = false));
+    } else if (!(paidMatch && session.progress.finished)) setPanel("quit");
+  };
   useEffect(() => {
     const h = BackHandler.addEventListener("hardwareBackPress", () => {
-      setPanel("quit");
+      onBack.current();
       return true;
     });
     return () => h.remove();
