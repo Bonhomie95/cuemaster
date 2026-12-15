@@ -807,9 +807,10 @@ function ClubBody() {
   useEffect(() => {
     const r = online.result;
     if (!r?.player) return;
+    // A moment after the card itself, so a level gained waits for its prizes to be dealt.
     const t = setTimeout(
       () => setPlayer(r.player!),
-      Math.max(0, r.revealAt - Date.now()),
+      Math.max(0, r.revealAt - Date.now()) + 250,
     );
     return () => clearTimeout(t);
   }, [liveRevision]);
