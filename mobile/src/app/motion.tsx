@@ -294,8 +294,8 @@ export function CrateBurst({
       Animated.parallel([
         Animated.timing(lift, {
           toValue: 1,
-          duration: 260,
-          easing: Easing.out(Easing.back(2.2)),
+          duration: 380,
+          easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.sequence([
@@ -356,9 +356,11 @@ export function CrateBurst({
               }),
             },
             {
+              // Bursts a little larger, then settles back to its own size inside the box.
               scale: lift.interpolate({
-                inputRange: [0, 0.35, 1],
-                outputRange: [1, 0.92, 1.25],
+                inputRange: [0, 0.35, 0.7, 1],
+                outputRange: [1, 0.92, 1.18, 1],
+                extrapolate: "clamp",
               }),
             },
           ],

@@ -369,6 +369,12 @@ function ClubBody() {
   /** A brand-new guest picks a name and flag before anyone else sees "Rookie". */
   const [naming, setNaming] = useState(false);
   const [levelUp, setLevelUp] = useState<number | null>(null);
+  // A new level waits until a win has finished dealing its prizes.
+  const [revealing, setRevealing] = useState(false);
+  const levelShown = levelUp !== null && !revealing;
+  useEffect(() => {
+    if (levelShown) celebrate("levelup");
+  }, [levelShown]);
   const lastLevel = useRef<number | null>(null);
   const lastLocks = useRef<Record<string, string> | null>(null);
   const retryVerification = useRef<(() => void) | null>(null);
@@ -444,7 +450,6 @@ function ClubBody() {
     }
     if (lastLevel.current !== null && player.level > lastLevel.current) {
       setLevelUp(player.level);
-      celebrate("levelup");
     } else if (lastLocks.current) {
       // A table opened by wins rather than by a level: say so, the level card covers the rest.
       const opened = catalog?.venues.find(
@@ -1018,7 +1023,7 @@ function ClubBody() {
   const levelModal = (
     <Modal
       supportedOrientations={["landscape"]}
-      visible={levelUp !== null}
+      visible={levelShown}
       transparent
       animationType="fade"
       onRequestClose={() => setLevelUp(null)}
@@ -1151,6 +1156,7 @@ function ClubBody() {
           }
           online={launch.kind === "online"}
           result={result}
+          onReveal={setRevealing}
           onPlayAgain={
             launch.kind === "local" && launch.venue
               ? () =>

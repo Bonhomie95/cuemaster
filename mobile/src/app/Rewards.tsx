@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { LinearGradient } from "expo-linear-gradient";
@@ -132,12 +133,38 @@ export default function Rewards({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [opened, setOpened] = useState<any>(null),
-    [revealed, setRevealed] = useState(false),
+    // -1 while the crate is still shut; then each prize alone, one tap at a time; then all.
+    [step, setStep] = useState(-1),
     [now, setNow] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+  // An opened crate's prizes, dealt one at a time. The art fits a short landscape screen.
+  const window = useWindowDimensions(),
+    art = Math.min(
+      150,
+      Math.round(Math.min(window.width, window.height) * 0.3),
+    );
+  const prizes = [
+    {
+      key: "coins",
+      art: icons.coins[3],
+      value: (opened?.reward?.coins || 0) as number,
+      label: "coins",
+    },
+    ...(opened?.reward?.rubies
+      ? [
+          {
+            key: "rubies",
+            art: icons.rubies[3],
+            value: opened.reward.rubies as number,
+            label: opened.reward.rubies === 1 ? "ruby" : "rubies",
+          },
+        ]
+      : []),
+  ];
+  const spotlight = step >= 0 && step < prizes.length;
   async function load() {
     setData(await api("/me/crates"));
   }
@@ -201,7 +228,7 @@ export default function Rewards({
                   spendRubies: true,
                 });
                 onPlayer(r.player);
-                setRevealed(false);
+                setStep(-1);
                 setOpened(r);
                 sfx("whoosh", 0.8);
                 await load();
@@ -293,7 +320,7 @@ export default function Rewards({
                                     {},
                                   );
                                   onPlayer(r.player);
-                                  setRevealed(false);
+                                  setStep(-1);
                                   setOpened(r);
                                   sfx("whoosh", 0.8);
                                   await load();
@@ -391,65 +418,82 @@ export default function Rewards({
         animationType="fade"
         onRequestClose={() => setOpened(null)}
       >
-        <View style={s.scrim}>
+        <Pressable
+          style={s.scrim}
+          disabled={!spotlight}
+          // One button while a prize is on show; afterwards Collect stays reachable.
+          accessible={spotlight}
+          accessibilityRole={spotlight ? "button" : undefined}
+          onPress={() => {
+            celebrate(step + 1 < prizes.length ? "reward" : "coins");
+            setStep(step + 1);
+          }}
+        >
           <View style={[s.sheet, s.reveal]}>
-            <CrateBurst
-              playing={!!opened}
-              onDone={() => {
-                setRevealed(true);
-                celebrate("coins");
-              }}
-            >
-              <Image
-                source={
-                  revealed
-                    ? opened?.reward?.rubies
-                      ? icons.rubies[3]
-                      : icons.coins[3]
-                    : icons.crate[opened?.opened?.tier || "practice"]
-                }
-                style={s.bigCrate}
-              />
-            </CrateBurst>
-            <Text style={s.heading}>{opened?.opened?.name}</Text>
-            {revealed ? (
-              <Enter pop>
-                <View style={{ gap: 12, alignItems: "center" }}>
-                  <View style={s.rewardRow}>
-                    <Feather name="circle" size={20} color="#ffd05b" />
-                    <CountUp
-                      value={opened?.reward?.coins || 0}
-                      style={s.rewardValue}
-                    />
-                    <Text style={s.rewardValue}>coins</Text>
-                  </View>
-                  {!!opened?.reward?.rubies && (
-                    <View style={s.rewardRow}>
-                      <Feather name="hexagon" size={20} color="#ff5f6d" />
-                      <CountUp
-                        value={opened.reward.rubies}
-                        style={s.rewardValue}
-                      />
-                      <Text style={s.rewardValue}>
-                        {opened.reward.rubies === 1 ? "ruby" : "rubies"}
-                      </Text>
-                    </View>
-                  )}
-                  {!!opened?.opened?.spentRubies && (
-                    <Text style={s.copy}>
-                      Opened early for {opened.opened.spentRubies} rubies.
-                    </Text>
-                  )}
-                  <Button
-                    primary
-                    label="Collect"
-                    onPress={() => setOpened(null)}
+            {step < prizes.length && (
+              <CrateBurst
+                playing={!!opened}
+                onDone={() => {
+                  setStep(0);
+                  celebrate("coins");
+                }}
+              >
+                <Enter
+                  key={step}
+                  pop={spotlight}
+                  from={0}
+                  duration={spotlight ? 360 : 0}
+                >
+                  <Image
+                    source={
+                      spotlight
+                        ? prizes[step].art
+                        : icons.crate[opened?.opened?.tier || "practice"]
+                    }
+                    style={{ width: art, height: art }}
                   />
+                </Enter>
+              </CrateBurst>
+            )}
+            <Text style={s.heading}>{opened?.opened?.name}</Text>
+            {spotlight && (
+              <Enter key={step} pop style={{ alignItems: "center", gap: 10 }}>
+                <View style={s.rewardRow}>
+                  <CountUp value={prizes[step].value} style={s.bigValue} />
+                  <Text style={s.bigValue}>{prizes[step].label}</Text>
                 </View>
+                <Pulse>
+                  <Text style={s.tapHint}>TAP</Text>
+                </Pulse>
               </Enter>
-            ) : null}
+            )}
+            {step >= prizes.length && (
+              <Enter pop style={{ gap: 14, alignItems: "center" }}>
+                <View style={s.prizes}>
+                  {prizes.map((p, i) => (
+                    <Enter key={p.key} index={i * 2} pop style={s.prize}>
+                      <Image source={p.art} style={s.prizeArt} />
+                      <Text style={s.rewardValue}>
+                        {p.value.toLocaleString()}
+                      </Text>
+                      <Text style={s.prizeLabel}>{p.label.toUpperCase()}</Text>
+                    </Enter>
+                  ))}
+                </View>
+                {!!opened?.opened?.spentRubies && (
+                  <Text style={s.copy}>
+                    Opened early for {opened.opened.spentRubies} rubies.
+                  </Text>
+                )}
+                <Button
+                  primary
+                  label="Collect"
+                  onPress={() => setOpened(null)}
+                />
+              </Enter>
+            )}
           </View>
-        </View>
+        </Pressable>
       </Modal>
     </ScrollView>
   );
@@ -569,15 +613,31 @@ const s = StyleSheet.create({
   sheet: {
     width: "100%",
     maxWidth: 560,
-    maxHeight: "90%",
+    // The crate's burst of light stays inside the box; the art is sized so all of it fits.
+    overflow: "hidden",
     borderRadius: 18,
     borderWidth: 1,
     borderColor: "#ffffff22",
     backgroundColor: "#061523",
   },
-  reveal: { padding: 26, gap: 14, alignItems: "center" },
+  reveal: { padding: 20, gap: 12, alignItems: "center" },
   crateArt: { width: 64, height: 64, marginTop: -6, marginBottom: -2 },
-  bigCrate: { width: 150, height: 150, marginBottom: 2 },
   rewardRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   rewardValue: { color: "#fffdf3", fontSize: 20, fontWeight: "800" },
+  bigValue: { color: "#fffdf3", fontSize: 30, fontWeight: "900" },
+  tapHint: {
+    color: "#ffd05b",
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 3,
+  },
+  prizes: { flexDirection: "row", gap: 18 },
+  prize: { alignItems: "center", gap: 2, minWidth: 96 },
+  prizeArt: { width: 64, height: 64 },
+  prizeLabel: {
+    color: "#8fa8bb",
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
 });

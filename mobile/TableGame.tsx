@@ -431,6 +431,8 @@ type TableProps = {
   onPlayAgain?: () => void;
   /** The player has bought something, so no interstitial follows the match. */
   adFree?: boolean;
+  /** A win is dealing its prizes one at a time on the result card. */
+  onReveal?: (busy: boolean) => void;
 };
 export default function TableGame(props: TableProps) {
   return <Game {...props} />;
@@ -923,6 +925,7 @@ function Game({
   result = null,
   onPlayAgain,
   adFree = false,
+  onReveal,
 }: TableProps) {
   const insets = useSafeAreaInsets();
   useSyncExternalStore(session.subscribe, session.snapshot);
@@ -1503,6 +1506,7 @@ function Game({
             }
             secondaryLabel="Leave table"
             onSecondary={() => afterMatch(adFree).then(() => onExit?.())}
+            onReveal={onReveal}
             chat={
               (isOnline ? !online.opponentLeft : !!session.cpu) &&
               chatMenu("up")

@@ -253,6 +253,7 @@ export function ResultCard({
   onSecondary,
   status,
   chat,
+  onReveal,
 }: {
   result: ResultView;
   primary?: () => void;
@@ -265,6 +266,8 @@ export function ResultCard({
   status?: string;
   /** Quick chat, for a last word to the other player. */
   chat?: React.ReactNode;
+  /** True while a win is still dealing its prizes, so nothing else pops up over them. */
+  onReveal?: (busy: boolean) => void;
 }) {
   // A decided rack gets a drum roll over the final table, then the card and its sting.
   const suspense = !result.draw && !result.kicker;
@@ -273,6 +276,9 @@ export function ResultCard({
   const leave = useRef(new Animated.Value(0)).current;
   const leaving = useRef(false);
   const mounted = useRef(true);
+  // A win deals its prizes one at a time, a tap apiece, then shows them all with the buttons.
+  const [step, setStep] = useState(0);
+  const rated = useRef(false);
   useEffect(
     () => () => {
       mounted.current = false;
@@ -282,10 +288,8 @@ export function ResultCard({
   useEffect(() => {
     const land = () => {
       setShown(true);
-      if (result.won) {
-        celebrate("win");
-        void afterWin();
-      } else if (!result.draw) defeat();
+      if (result.won) celebrate("win");
+      else if (!result.draw) defeat();
     };
     if (!suspense) return land();
     sfx("drumroll", 0.85);
@@ -329,7 +333,6 @@ export function ResultCard({
     );
   };
   const accent = result.won ? "#ffd05b" : result.draw ? "#9fc0d6" : "#7f96a8";
-  if (!shown) return null;
   // The prizes are dealt one by one once the card has landed; the crate drops in.
   const rewards: { key: string; drop?: boolean; node: React.ReactNode }[] = [];
   if (result.pot > 0)
@@ -404,6 +407,22 @@ export function ResultCard({
         />
       ),
     });
+  const dealing = !!result.won && step < rewards.length;
+  useEffect(() => {
+    onReveal?.(dealing);
+  }, [dealing]);
+  useEffect(() => () => onReveal?.(false), []);
+  // The store's rating prompt waits for the last prize.
+  useEffect(() => {
+    if (!shown || !result.won || dealing || rated.current) return;
+    rated.current = true;
+    void afterWin();
+  }, [shown, dealing]);
+  if (!shown) return null;
+  const next = () => {
+    celebrate(step + 1 < rewards.length ? "reward" : "coins");
+    setStep(step + 1);
+  };
   return (
     <Animated.View
       style={[
@@ -418,58 +437,90 @@ export function ResultCard({
       accessibilityLiveRegion="polite"
     >
       <Confetti play={result.won} />
-      <Enter pop={result.won} from={result.won ? 0 : 14} style={s.resultCard}>
-        <LinearGradient
-          pointerEvents="none"
-          colors={[result.won ? "#ffd05b30" : "#ffffff10", "#00000000"]}
-          style={StyleSheet.absoluteFill}
-        />
-        <Enter pop delay={160} from={0}>
-          <Text style={[s.resultKicker, { color: accent }]}>
-            {result.kicker ??
-              (result.won ? "VICTORY" : result.draw ? "NO RESULT" : "DEFEAT")}
-          </Text>
-        </Enter>
-        <Text style={s.resultTitle}>{result.title}</Text>
-        {!!result.note && <Text style={s.resultNote}>{result.note}</Text>}
-        <View style={s.rewardRow}>
-          {rewards.map((r, i) => (
-            <Enter
-              key={r.key}
-              index={i * 2}
-              delay={280}
-              pop={r.drop}
-              from={r.drop ? -26 : 12}
-            >
-              {r.node}
-            </Enter>
-          ))}
-        </View>
-        {!!status && <Text style={s.resultStatus}>{status}</Text>}
-        <Enter delay={360} index={rewards.length * 2} style={s.resultActions}>
-          {primary && (
-            <Press
-              accessibilityRole="button"
-              accessibilityLabel={primaryLabel}
-              disabled={primaryDisabled}
-              onPress={primaryStays ? primary : away(primary)}
-              style={[s.primary, primaryDisabled && { opacity: 0.5 }]}
-            >
-              <Feather name="repeat" size={15} color="#10233a" />
-              <Text style={s.primaryText}>{primaryLabel}</Text>
-            </Press>
+      <Pressable
+        disabled={!dealing}
+        onPress={next}
+        // One button while a prize is on show (read with its prize); afterwards the card's own
+        // buttons stay reachable.
+        accessible={dealing}
+        accessibilityRole={dealing ? "button" : undefined}
+        style={s.resultTap}
+      >
+        <Enter pop={result.won} from={result.won ? 0 : 14} style={s.resultCard}>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[result.won ? "#ffd05b30" : "#ffffff10", "#00000000"]}
+            style={StyleSheet.absoluteFill}
+          />
+          <Enter pop delay={160} from={0}>
+            <Text style={[s.resultKicker, { color: accent }]}>
+              {result.kicker ??
+                (result.won ? "VICTORY" : result.draw ? "NO RESULT" : "DEFEAT")}
+            </Text>
+          </Enter>
+          <Text style={s.resultTitle}>{result.title}</Text>
+          {!!result.note && <Text style={s.resultNote}>{result.note}</Text>}
+          {dealing ? (
+            <>
+              <Enter
+                key={rewards[step].key}
+                pop
+                from={0}
+                delay={step ? 0 : 280}
+              >
+                <View style={s.spotlight}>{rewards[step].node}</View>
+              </Enter>
+              <Pulse>
+                <Text style={s.tapHint}>TAP</Text>
+              </Pulse>
+            </>
+          ) : (
+            <View style={s.rewardRow}>
+              {rewards.map((r, i) => (
+                <Enter
+                  key={r.key}
+                  index={i * 2}
+                  delay={280}
+                  pop={r.drop}
+                  from={r.drop ? -26 : 12}
+                >
+                  {r.node}
+                </Enter>
+              ))}
+            </View>
           )}
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={secondaryLabel}
-            onPress={away(onSecondary)}
-            style={s.secondary}
-          >
-            <Text style={s.secondaryText}>{secondaryLabel}</Text>
-          </Press>
-          {chat}
+          {!dealing && !!status && <Text style={s.resultStatus}>{status}</Text>}
+          {!dealing && (
+            <Enter
+              delay={360}
+              index={rewards.length * 2}
+              style={s.resultActions}
+            >
+              {primary && (
+                <Press
+                  accessibilityRole="button"
+                  accessibilityLabel={primaryLabel}
+                  disabled={primaryDisabled}
+                  onPress={primaryStays ? primary : away(primary)}
+                  style={[s.primary, primaryDisabled && { opacity: 0.5 }]}
+                >
+                  <Feather name="repeat" size={15} color="#10233a" />
+                  <Text style={s.primaryText}>{primaryLabel}</Text>
+                </Press>
+              )}
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={secondaryLabel}
+                onPress={away(onSecondary)}
+                style={s.secondary}
+              >
+                <Text style={s.secondaryText}>{secondaryLabel}</Text>
+              </Press>
+              {chat}
+            </Enter>
+          )}
         </Enter>
-      </Enter>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -837,6 +888,24 @@ const s = StyleSheet.create({
     backgroundColor: "#0a1f2edd",
   },
   rewardIcon: { height: 36, justifyContent: "center" },
+  resultTap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  // One prize at a time, large; its layout box grows to match so nothing overlaps.
+  spotlight: { marginVertical: 30, transform: [{ scale: 1.8 }] },
+  tapHint: {
+    color: "#ffd05b",
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 3,
+    marginBottom: 4,
+  },
   rewardImage: { width: 38, height: 38 },
   rewardValue: { color: "#fffdf3", fontSize: 18, fontWeight: "900" },
   rewardLabel: {
