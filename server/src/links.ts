@@ -33,7 +33,7 @@ export function installLinks(app: Express) {
     `<a class="button store" href="${escape(playUrl(code))}">Get it on Google Play</a>${
       process.env.APP_STORE_URL
         ? `<a class="button store" href="${escape(process.env.APP_STORE_URL)}">Download on the App Store</a>`
-        : ""
+        : `<p class="small">Coming soon to the App Store.</p>`
     }`;
   app.get("/join/:code", (req, res) => {
     const code = String(req.params.code).toUpperCase();
@@ -54,10 +54,16 @@ ${stores(code)}
 <p class="small">New to CueMaster? Install it, tap Play a Friend → Join with code, and enter ${code}. Codes expire after 15 minutes.</p>`),
     );
   });
-  app.get("/play", (_req, res) =>
+  // The link to share: a phone goes straight to its own store, anything else gets both buttons.
+  // iPhones get the page until APP_STORE_URL is set (once Apple has the app on sale).
+  app.get("/play", (req, res) => {
+    const ua = req.get("user-agent") || "";
+    if (/android/i.test(ua)) return res.redirect(302, playUrl());
+    if (/iphone|ipad|ipod/i.test(ua) && process.env.APP_STORE_URL)
+      return res.redirect(302, process.env.APP_STORE_URL);
     res.type("html").send(
       page(`<h1>The world is your table.</h1>
 <p>14 cities. A billion-coin final table.</p>${stores()}`),
-    ),
-  );
+    );
+  });
 }
