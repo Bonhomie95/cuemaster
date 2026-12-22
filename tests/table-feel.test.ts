@@ -9,6 +9,14 @@ import {
   sinkPose,
 } from "../mobile/src/render/pockets";
 import { eventState } from "../mobile/src/app/tournament";
+import {
+  AIM_BACK,
+  AIM_HEIGHT,
+  aimLookAhead,
+  blocksAimCamera,
+  cueElevation,
+} from "../mobile/src/render/cuePose";
+import { R } from "../mobile/src/physics/engine";
 import { Session } from "../mobile/src/game/session";
 test("cue drag preserves grip without flipping, honors the toggle and cannot cross turns", () => {
   const cue = { x: 0, z: 0 },
@@ -82,4 +90,31 @@ test("a full event admits returning players within the scheduled window only", (
   assert.equal(eventState(t, true, 1000), "Open");
   assert.equal(eventState({ ...t, locked: true }, true, 1000), "Paused");
   assert.equal(eventState(t, true, 2000), "Closed");
+});
+
+test("the low camera leaves the entire cue ball above the bottom controls", () => {
+  for (const [height, bottom] of [
+    [320, 70],
+    [375, 61],
+    [420, 56],
+    [768, 40],
+  ]) {
+    const ahead = aimLookAhead(height, bottom, 19);
+    const pitch = Math.atan2(AIM_HEIGHT, AIM_BACK + ahead);
+    const center = Math.atan2(AIM_HEIGHT - R, AIM_BACK);
+    const radius = Math.asin(R / Math.hypot(AIM_BACK, AIM_HEIGHT - R));
+    const y = (angle: number) =>
+      height *
+      (0.5 + Math.tan(angle - pitch) / (2 * Math.tan((19 * Math.PI) / 360)));
+    assert.ok(y(center + radius) <= height - bottom - 15);
+    assert.ok(y(center - radius) > height * 0.48);
+  }
+});
+
+test("raised cue cannot obscure the low camera on a rail shot", () => {
+  for (const tip of [R * 0.5, R, R * 1.5]) {
+    assert.equal(blocksAimCamera(cueElevation(-0.63, 0, 0, tip), tip), false);
+    assert.equal(blocksAimCamera(cueElevation(-1.21, 0, 0, tip), tip), true);
+  }
+  assert.equal(blocksAimCamera(cueElevation(-0.2, -0.55, 0.4, R), R), true);
 });

@@ -1,4 +1,10 @@
-import { cueElevation } from "./cuePose";
+import {
+  AIM_BACK,
+  AIM_HEIGHT,
+  aimLookAhead,
+  blocksAimCamera,
+  cueElevation,
+} from "./cuePose";
 import { aimPreview } from "./aimGuide";
 import CityInlay from "./CityInlay";
 import React, { useMemo, useRef, useEffect, useSyncExternalStore } from "react";
@@ -691,13 +697,10 @@ function Aim() {
     const origin = session.running
       ? session.saved?.find((b) => b.id === 0) || b
       : b;
-    cue.current.position.set(origin.x, R + session.top * R * 0.5, origin.z);
-    const elevation = cueElevation(
-      origin.x,
-      origin.z,
-      angle,
-      R + session.top * R * 0.5,
-    );
+    const tipY = R + session.top * R * 0.5;
+    const elevation = cueElevation(origin.x, origin.z, angle, tipY);
+    if (session.camera === "aim" && blocksAimCamera(elevation, tipY))
+      cue.current.visible = false;
     cue.current.rotation.set(0, -angle, -elevation, "YXZ");
     const pull = session.running
       ? (session.lastShot?.power || 0) *
@@ -709,7 +712,7 @@ function Aim() {
       lateral = session.side * R * 0.5;
     cue.current.position.set(
       origin.x - dx * offset - dz * lateral,
-      R + session.top * R * 0.5 + pull * Math.sin(elevation),
+      tipY + pull * Math.sin(elevation),
       origin.z - dz * offset + dx * lateral,
     );
     if (!preview) return;
@@ -911,19 +914,15 @@ function Camera() {
   const look = useRef(new T.Vector3());
   useFrame((_, dt) => {
     const cam = camera as T.PerspectiveCamera;
-    if (session.camera === "aim") {
-      const b = session.world.balls.find((b) => b.id === 0)!;
+    const b =
+      session.camera === "aim" && session.world.balls.find((b) => b.id === 0);
+    if (b) {
+      const ahead = aimLookAhead(size.height, session.hud.bottom, cam.fov);
+      const dx = Math.cos(session.angle),
+        dz = Math.sin(session.angle);
       cam.up.set(0, 1, 0);
-      desired.set(
-        b.x - Math.cos(session.angle) * 1.05,
-        0.54,
-        b.z - Math.sin(session.angle) * 1.05,
-      );
-      look.current.set(
-        b.x + Math.cos(session.angle) * 0.7,
-        0.01,
-        b.z + Math.sin(session.angle) * 0.7,
-      );
+      desired.set(b.x - dx * AIM_BACK, AIM_HEIGHT, b.z - dz * AIM_BACK);
+      look.current.set(b.x + dx * ahead, 0, b.z + dz * ahead);
       camera.position.lerp(desired, 1 - Math.exp(-dt * 9));
       camera.lookAt(look.current);
       return;
