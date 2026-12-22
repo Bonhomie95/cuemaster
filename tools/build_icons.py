@@ -1,4 +1,4 @@
-"""Render the shop, crate and reward icons as original transparent PNGs.
+"""Render the shop and reward icons as original transparent PNGs.
 
 blender -b --python tools/build_icons.py            # everything
 blender -b --python tools/build_icons.py -- coin    # names containing "coin"
@@ -266,25 +266,6 @@ def chest(content, wood="#4a230e", band="#f2bd42", lid_open=True):
     return parent(parts)
 
 
-def crate(tier_hex):
-    """A reward crate: dark planked wood, tier-coloured metal corners and a tier gem badge."""
-    wood = mat("crate-wood", "#3d1f0c", rough=0.55, coat=0.25)
-    metal = mat("crate-metal", tier_hex, rough=0.25, metal=1.0)
-    parts = [smooth(box((1.8, 1.8, 1.5), (0, 0, 0.75), wood), bevel=0.06)]
-    for z in (0.12, 1.38):
-        parts.append(smooth(box((1.86, 1.86, 0.16), (0, 0, z), metal), bevel=0.03))
-    # Two straps across the lid say "sealed"; without them the crate read as an open box.
-    parts.append(smooth(box((1.88, 0.26, 0.08), (0, 0, 1.5), metal), bevel=0.02))
-    parts.append(smooth(box((0.26, 1.88, 0.08), (0, 0, 1.5), metal), bevel=0.02))
-    parts.append(smooth(cyl(0.3, 0.12, (0, 0, 1.54), m=metal), bevel=0.03))
-    for x in (-0.88, 0.88):
-        for y in (-0.88, 0.88):
-            parts.append(smooth(box((0.2, 0.2, 1.56), (x, y, 0.75), metal), bevel=0.03))
-    parts.append(smooth(box((0.62, 0.08, 0.62), (0, -0.93, 0.78), metal), bevel=0.04))
-    parts.append(gem(tier_hex, (0, -1.0, 0.78), (math.pi / 2, 0, 0), 0.24))
-    return parent(parts)
-
-
 def gift():
     paper = mat("paper", "#18b894", rough=0.35, coat=0.6)
     ribbon = mat("ribbon", "#ffd05b", rough=0.25, metal=0.6)
@@ -373,7 +354,6 @@ def render(name, build, **kw):
     print("wrote", name)
 
 
-TIERS = {"practice": "#c8834a", "club": "#24dbb3", "silver": "#c9d6df", "gold": "#ffb82e", "champion": "#b98cff", "master": "#ff5f6d"}
 
 render("coin", lambda: coin(rot=(math.radians(62), 0, 0)), pitch=10, yaw=0)
 render("coins-1", lambda: stacks([4]), pitch=24)
@@ -386,5 +366,3 @@ render("rubies-2", lambda: [gem("#b5002b", (math.cos(a) * r, math.sin(a) * r * 0
 render("rubies-3", lambda: chest(lambda: [gem("#b5002b", (random.uniform(-0.7, 0.7), random.uniform(-0.35, 0.35), 1.05), (random.uniform(-.6, .6), random.uniform(-.6, .6), 0), 0.32) for _ in range(9)]))
 render("gift", gift)
 render("pass", medal, pitch=18, yaw=-14)
-for tier, hexc in TIERS.items():
-    render("crate-" + tier, lambda hexc=hexc: crate(hexc), pitch=32)

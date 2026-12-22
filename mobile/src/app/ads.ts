@@ -6,10 +6,7 @@ import { api } from "./api";
 /**
  * Rewarded video.
  *
- * The advert is shown here, but nothing is granted here: the server issues a ticket, the ticket
- * travels to AdMob as the SSV user id, and AdMob's signed callback is what actually takes the
- * hour off the crate or adds the extra spin. That means a modified app cannot award itself
- * anything.
+ * The server verifies each fixed coin reward.
  *
  * A video is loaded ahead of time for the purpose on screen (`useVideo`), so its button appears
  * only once it can play at the first tap: no "loading" state, no "no video" error. The ticket is
@@ -24,15 +21,8 @@ const unit = () => {
 };
 
 export type RewardOutcome = "granted" | "dismissed" | "unavailable";
-/** What a video pays for: an hour off a started crate, one extra spin or Lucky Shot, or coins. */
-export type RewardFor =
-  | { crateId: string }
-  | { purpose: "spin" }
-  | { purpose: "lucky" }
-  | { purpose: "coins" };
-
-const keyOf = (t: RewardFor) =>
-  "crateId" in t ? "crate:" + t.crateId : t.purpose;
+export type RewardFor = { purpose: "coins" };
+const keyOf = (t: RewardFor) => t.purpose;
 /** A ticket lives 15 minutes on the server; draw a fresh one well before that. */
 const FRESH_MS = 10 * 60_000;
 type Prepared = {
@@ -134,7 +124,7 @@ async function prepare(target: RewardFor) {
 
 /**
  * True while a video for this purpose is loaded and ready. Pass null when the purpose has
- * nothing left (no started crate, no videos left today). Retries every half minute, which also
+ * nothing left today. Retries every half minute, which also
  * swaps in a fresh ticket before the old one expires.
  */
 export function useVideo(target: RewardFor | null) {

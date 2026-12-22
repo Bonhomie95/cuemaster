@@ -1,5 +1,5 @@
 import { cueElevation } from "./cuePose";
-import { aimGuide } from "./aimGuide";
+import { aimPreview } from "./aimGuide";
 import CityInlay from "./CityInlay";
 import React, { useMemo, useRef, useEffect, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
@@ -12,9 +12,17 @@ import {
 import * as T from "three";
 import meshData from "../../assets/models/table-mesh.json";
 import { session, skins } from "../game/session";
-import { groupOf } from "../game/progress";
+import { grabAim, dragAim, type AimDrag } from "../game/stroke";
 import { R, H, W, LUCKY, pocketIndex } from "../physics/engine";
-import { pockets, opening, lip } from "./pockets";
+import {
+  pockets,
+  opening,
+  lip,
+  DropClock,
+  DROP_SECONDS,
+  sinkPose,
+  showPocket,
+} from "./pockets";
 import {
   luckyColors,
   ballTexture,
@@ -39,7 +47,7 @@ function SurfaceMaterial(props: ThreeElements["meshStandardMaterial"]) {
       bumpScale={props.bumpScale}
       side={props.side}
       shininess={Math.max(1, (1 - Number(props.roughness ?? 0.6)) * 65)}
-      specular="#706554"
+      specular={Number(props.roughness ?? 0) > 0.78 ? "#141f21" : "#706554"}
     />
   );
 }
@@ -307,15 +315,15 @@ function Balls() {
   const meshes = useRef<(T.Mesh | null)[]>([]),
     contacts = useRef<(T.Mesh | null)[]>([]),
     shadows = useRef<(T.Mesh | null)[]>([]);
-  const drops = useRef<number[]>(Array(16).fill(0));
+  const drops = useMemo(() => new DropClock(), []);
   const meshCheck = useRef({ tick: 0, last: "" });
   useFrame((_, dt) => {
-    if (session.snapDrops) {
-      // Returning from a replay: balls already down stay down instead of falling again.
-      session.snapDrops = false;
-      for (const b of session.world.balls)
-        if (b.pocketed) drops.current[b.id] = 0.5;
-    }
+    drops.step(
+      session.world.balls,
+      dt * (session.replaying ? 0.4 : 1),
+      session.snapDrops,
+    );
+    session.snapDrops = false;
     const seen = new Set<number>();
     for (let i = 0; i < session.world.balls.length; i++) {
       const b = session.world.balls[i],
@@ -326,41 +334,34 @@ function Balls() {
       if (!m) continue;
       const old = session.previous.find((p) => p.id === b.id) || b,
         a = session.running ? session.alpha : 1;
-      if (b.pocketed)
-        drops.current[b.id] = Math.min(0.5, drops.current[b.id] + dt);
-      else drops.current[b.id] = 0;
-      const d = drops.current[b.id];
-      m.visible = d < 0.35;
+      const d = drops.age(b.id);
+      m.visible = d < DROP_SECONDS;
       let x = old.x + (b.x - old.x) * a,
         z = old.z + (b.z - old.z) * a;
       const slide = b.id === 0 ? session.glidePoint() : null;
       if (slide) ({ x, z } = slide);
-      if (b.pocketed) {
-        // Roll over the lip into the black while falling, instead of sinking in place. Aim one
-        // ball radius past the lip: a side pocket's disc centre sits short of it.
-        let best = pockets[0];
-        for (const p of pockets)
-          if (
-            Math.hypot(p.x - b.x, p.z - b.z) <
-            Math.hypot(best.x - b.x, best.z - b.z)
-          )
-            best = p;
-        const k = Math.min(1, d / 0.16),
-          [lx, lz] = lip(best);
-        x += (lx + best.nx * R - x) * k;
-        z += (lz + best.nz * R - z) * k;
-      }
-      m.position.set(x, R - 3 * d * d, z);
+      const sink = b.pocketed ? sinkPose(b, d) : null;
+      if (sink) ({ x, z } = sink);
+      m.scale.setScalar(sink?.scale ?? 1);
+      m.position.set(x, sink?.y ?? R, z);
       m.quaternion.set(old.qx, old.qy, old.qz, old.qw);
       spinQ.set(b.qx, b.qy, b.qz, b.qw);
       m.quaternion.slerp(spinQ, a);
+      if (sink) {
+        m.rotateX(sink.nz * sink.roll);
+        m.rotateZ(-sink.nx * sink.roll);
+      }
       if (contact) {
         contact.visible = !b.pocketed;
         contact.position.set(x, 0.0009, z);
       }
       if (shadow) {
         shadow.visible = !b.pocketed;
-        shadow.position.set(x + R * 0.42, 0.00085, z + R * 0.5);
+        shadow.position.set(
+          x + R * (0.22 + (0.27 * x) / H),
+          0.00085,
+          z + R * (0.37 + (0.23 * z) / W),
+        );
       }
     }
     // Balls that left the table with a drill switch keep their meshes but must not linger.
@@ -429,8 +430,8 @@ function Balls() {
               ) : (
                 <meshPhongMaterial
                   map={ballTexture(b.id)}
-                  shininess={65}
-                  specular="#fff4dc"
+                  shininess={92}
+                  specular="#fff9ef"
                 />
               )}
             </mesh>
@@ -498,32 +499,31 @@ function GhostBall() {
   );
 }
 /**
- * Past Classic, a ring round every pocket a shot can be called to; the called one glows gold
+ * Before a call, mark available mouths. Once chosen, light only that pocket
  * (the rival's too, once their shot is struck). Tapping a pocket calls it.
  */
 function PocketCalls() {
+  const halos = useRef<(T.Mesh | null)[]>([]);
   const rings = useRef<(T.Mesh | null)[]>([]);
   useFrame(({ clock }) => {
-    const p = session.progress,
-      mine =
-        !session.running &&
-        !session.cpuTurn &&
-        !session.replaying &&
-        !session.placement,
-      called = session.running ? p.called : session.calledPocket,
-      open =
-        !!p.rules &&
-        !p.finished &&
-        !session.isBreakShot &&
-        (session.running || p.rules >= 2 || p.eightCall());
+    const call = session.pocketCall;
+    const pulse = (1 + Math.sin(clock.elapsedTime * 4.8)) * 0.5;
     pockets.forEach((q, k) => {
-      const m = rings.current[k];
-      if (!m) return;
-      const on = pocketIndex(q.x, q.z) === called,
-        mat = m.material as T.MeshBasicMaterial;
-      m.visible = open && (on || mine);
-      mat.color.set(on ? "#ffd05b" : "#ffffff");
-      mat.opacity = on ? 0.8 + 0.2 * Math.sin(clock.elapsedTime * 5) : 0.3;
+      const m = rings.current[k],
+        halo = halos.current[k];
+      if (!m || !halo) return;
+      const on = call?.index === pocketIndex(q.x, q.z);
+      const color = call?.kind === "auto" ? "#52ebff" : "#ffce36";
+      m.visible = showPocket(call, pocketIndex(q.x, q.z));
+      const mat = m.material as T.MeshBasicMaterial;
+      mat.color.set(on ? color : "#d4f2ff");
+      mat.opacity = on ? 1 : 0.48;
+      m.scale.setScalar(on ? 1 : 0.88);
+      halo.visible = on;
+      const glow = halo.material as T.MeshBasicMaterial;
+      glow.color.set(color);
+      glow.opacity = 0.92 - 0.62 * pulse;
+      halo.scale.setScalar(1.17 + 0.21 * pulse);
     });
   });
   return (
@@ -539,9 +539,26 @@ function PocketCalls() {
             renderOrder={6}
             visible={false}
           >
-            <ringGeometry args={[q.r + 0.006, q.r + 0.02, 40]} />
+            <ringGeometry args={[q.r + 0.003, q.r + 0.026, 64]} />
             <meshBasicMaterial
               transparent
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh
+            ref={(m) => {
+              halos.current[k] = m;
+            }}
+            position={[q.x, 0.076, q.z]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            visible={false}
+            renderOrder={7}
+          >
+            <ringGeometry args={[q.r + 0.016, q.r + 0.026, 64]} />
+            <meshBasicMaterial
+              transparent
+              depthTest={false}
               depthWrite={false}
               toneMapped={false}
             />
@@ -551,11 +568,14 @@ function PocketCalls() {
             position={[q.x, 0.076, q.z]}
             rotation={[-Math.PI / 2, 0, 0]}
             onPointerDown={(e) => {
-              if (session.callPocket(pocketIndex(q.x, q.z)))
+              if (
+                session.callPocket(pocketIndex(q.x, q.z)) ||
+                session.pocketCall?.kind === "last"
+              )
                 e.stopPropagation();
             }}
           >
-            <circleGeometry args={[q.r + 0.05, 24]} />
+            <circleGeometry args={[q.r + 0.072, 24]} />
             <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           </mesh>
         </React.Fragment>
@@ -651,19 +671,13 @@ function Aim() {
     ghost = useRef<T.Mesh>(null),
     objectLine = useRef<T.Mesh>(null),
     cueLine = useRef<T.Mesh>(null),
-    forbidden = useRef<T.Group>(null),
-    lastWarning = useRef("");
+    forbidden = useRef<T.Group>(null);
   useFrame(() => {
     const b = session.world.balls.find((b) => b.id === 0);
     if (!b || !cue.current || !guide.current) return;
     const elapsed = session.world.time - session.shotStartTime;
-    guide.current.visible =
-      !session.running &&
-      !session.placement &&
-      !session.gliding &&
-      !b.pocketed &&
-      !session.progress.finished &&
-      !session.progress.breakChoice;
+    const preview = aimPreview(session);
+    guide.current.visible = !!preview;
     cue.current.visible =
       (!session.running || elapsed < 0.09) &&
       !session.placement &&
@@ -698,42 +712,8 @@ function Aim() {
       R + session.top * R * 0.5 + pull * Math.sin(elevation),
       origin.z - dz * offset + dx * lateral,
     );
-    const { distance: dist, hit } = aimGuide(session.world.balls, angle);
-    // Only on this player's own turn: during the opponent's aim it marked this player's own
-    // balls as forbidden (a stripes player saw the icon on stripes while solids aimed).
-    const warning =
-      hit && session.drill !== "finish" && !session.cpuTurn
-        ? session.progress.targetWarning(
-            hit.id,
-            session.drill === "break" && session.shots === 0,
-            session.world.balls.map((ball) => ball.id),
-          )
-        : null;
-    if (__DEV__ && guide.current.visible) {
-      const key =
-        warning && hit
-          ? `${hit.id}|${warning}|${session.progress.turn}|${session.progress.groups.join(",")}`
-          : "";
-      if (key !== lastWarning.current) {
-        lastWarning.current = key;
-        if (key)
-          console.info(
-            "CueMaster forbidden",
-            Platform.OS,
-            JSON.stringify({
-              hit: hit!.id,
-              hitGroup: groupOf(hit!.id),
-              shooterGroup: session.progress.groups[session.progress.turn],
-              turn: session.progress.turn,
-              cpuTurn: session.cpuTurn,
-              online: !!session.remote,
-              warning,
-              potted: session.progress.returned,
-              shots: session.shots,
-            }),
-          );
-      }
-    }
+    if (!preview) return;
+    const { distance: dist, hit, warning } = preview;
     if (forbidden.current) {
       forbidden.current.visible = !!warning && !!hit;
       if (hit) forbidden.current.position.set(hit.x, R * 2 + 0.014, hit.z);
@@ -815,13 +795,29 @@ function Aim() {
   return (
     <>
       <group ref={cue}>
-        <Rod length={0.68} radius={0.0079} color="#c8ad7d" position={0.34} />
+        <Rod length={0.68} radius={0.0091} color="#c8ad7d" position={0.34} />
         <Rod
           length={0.43}
           radius={0.0148}
           color={session.activeCue.color}
           position={0.895}
         />
+        <Rod length={0.23} radius={0.0151} color="#132436" position={0.945} />
+        <Rod
+          length={0.012}
+          radius={0.0154}
+          color="#ecce89"
+          position={0.814}
+          metalness={0.68}
+        />
+        <Rod
+          length={0.009}
+          radius={0.0154}
+          color="#e6c589"
+          position={1.067}
+          metalness={0.72}
+        />
+        <Rod length={0.023} radius={0.0154} color="#101212" position={1.113} />
         <Rod length={0.035} radius={0.008} color="#f4e9ce" position={0.0175} />
         <Rod length={0.009} radius={0.008} color="#62a5a0" position={0.004} />
         <Rod
@@ -956,14 +952,21 @@ function Camera() {
   return null;
 }
 /**
- * Lucky Shot prize rings round the centre spot, drawn from the numbers the server judges by.
+ * Daily Aim uses the same target coordinates as the server.
  * Only that table shows them; the bullseye glows on and off so the eye finds the target.
  */
 function LuckyRings() {
   const group = useRef<T.Group>(null);
   const bull = useRef<T.Mesh>(null);
   useFrame(({ clock }) => {
-    if (group.current) group.current.visible = session.drill === "lucky";
+    if (group.current) {
+      group.current.visible = session.drill === "lucky";
+      group.current.position.set(
+        session.aimTarget.x,
+        0.0013,
+        session.aimTarget.z,
+      );
+    }
     if (bull.current)
       (bull.current.material as T.MeshBasicMaterial).opacity =
         0.55 + 0.25 * Math.sin(clock.elapsedTime * 3);
@@ -1097,17 +1100,6 @@ export function Scene({
         session.shoot();
       }
     }
-    // A GL context that was torn down under the view (expo/expo#37725) answers nothing here
-    // while JS keeps drawing into the void: this is how a frozen table is told from a slow one.
-    if (__DEV__ && Platform.OS !== "web" && checkFrames.current % 20 === 0) {
-      const ctx = gl.getContext();
-      console.info(
-        "CueMaster gl alive",
-        ctx.getParameter(ctx.VERSION) ? "yes" : "NO",
-        "frame",
-        checkFrames.current,
-      );
-    }
     if (
       (__DEV__ || process.env.EXPO_PUBLIC_NATIVE_BENCHMARK === "1") &&
       Platform.OS !== "web" &&
@@ -1123,17 +1115,38 @@ export function Scene({
       );
     }
   });
-  useFrame((_, dt) => session.update(dt), -1);
+  // Only one renderer owns the physics clock during the warm-up handoff.
+  useFrame((_, dt) => {
+    if (active && ready.current) session.update(dt);
+  }, -1);
   const placingGesture = useRef(false);
+  const pointer = useRef<number | null>(null);
+  const grab = useRef<AimDrag | null>(null);
+  // Native views may be hidden before a lift arrives. A stale touch must not
+  // lock the cue when the same table host is used by the next rack.
+  useEffect(() => {
+    if (!active) {
+      pointer.current = null;
+      grab.current = null;
+      placingGesture.current = false;
+    }
+  }, [active]);
   const interact = (e: ThreeEvent<PointerEvent>) => {
-    if (session.running || session.cpuTurn || session.progress.breakChoice)
+    if (
+      session.running ||
+      session.cpuTurn ||
+      session.progress.finished ||
+      session.progress.breakChoice
+    )
       return;
     if (session.placement) {
       session.placeCue(e.point.x, e.point.z, false);
       return;
     }
     const b = session.world.balls.find((b) => b.id === 0)!;
-    session.angle = Math.atan2(e.point.z - b.z, e.point.x - b.x);
+    session.aim(
+      dragAim(grab.current, b, e.point, session.angle, session.turnSerial),
+    );
   };
   return (
     <>
@@ -1144,7 +1157,7 @@ export function Scene({
         <meshBasicMaterial color="#081e30" toneMapped={false} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.28, 0]}>
-        <planeGeometry args={[5.2, 3.4]} />
+        <planeGeometry args={[8.5, 4.4]} />
         <meshBasicMaterial map={floor} toneMapped={false} />
       </mesh>
       <mesh
@@ -1177,7 +1190,21 @@ export function Scene({
             session.progress.breakChoice
           )
             return;
+          if (
+            pointer.current !== null &&
+            pointer.current !== e.pointerId &&
+            !e.isPrimary
+          )
+            return;
+          pointer.current = e.pointerId;
           const cue = session.world.balls.find((b) => b.id === 0)!;
+          grab.current = grabAim(
+            cue,
+            e.point,
+            session.angle,
+            session.turnSerial,
+            session.directCue,
+          );
           // Ball in hand lasts until the shot: touching the cue ball picks it up again.
           if (
             !session.placement &&
@@ -1191,10 +1218,12 @@ export function Scene({
           interact(e);
         }}
         onPointerMove={(e) => {
-          if (e.buttons === 1 || e.pointerType === "touch") interact(e);
+          if (pointer.current === e.pointerId) interact(e);
         }}
         onPointerUp={(e) => {
-          // A turn that ran out mid-drag is the rival's ball in hand now, not this player's.
+          if (pointer.current !== e.pointerId) return;
+          pointer.current = null;
+          grab.current = null;
           if (placingGesture.current && session.placement && !session.cpuTurn) {
             // Commit the last valid location, including when released beyond the legal area.
             const cue = session.world.balls.find((b) => b.id === 0)!;
@@ -1207,11 +1236,14 @@ export function Scene({
             }
           )?.releasePointerCapture?.(e.pointerId);
         }}
-        onPointerCancel={() => {
+        onPointerCancel={(e) => {
+          if (pointer.current !== e.pointerId) return;
+          pointer.current = null;
+          grab.current = null;
           placingGesture.current = false;
         }}
       >
-        <planeGeometry args={[2 * H, 2 * W]} />
+        <planeGeometry args={[2 * H + 2.6, 2 * W + 2.6]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
     </>

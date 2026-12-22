@@ -61,12 +61,4 @@ export const icons = {
     require("../../assets/icons/rubies-3.png"),
     require("../../assets/icons/rubies-3.png"),
   ],
-  crate: {
-    practice: require("../../assets/icons/crate-practice.png"),
-    club: require("../../assets/icons/crate-club.png"),
-    silver: require("../../assets/icons/crate-silver.png"),
-    gold: require("../../assets/icons/crate-gold.png"),
-    champion: require("../../assets/icons/crate-champion.png"),
-    master: require("../../assets/icons/crate-master.png"),
-  } as Record<string, any>,
 };

@@ -15,12 +15,12 @@ BOLD = "/System/Library/Fonts/Supplemental/Arial Black.ttf"
 SEMI = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 PICKS = [
     ("01-home", "Pool, your way", "Online, friends, computer rivals and practice"),
-    ("06b-venues", "The world is your table", "14 cities, up to a billion-coin table"),
+    ("06b-venues", "The world is your table", "Win your way through 14 cities"),
     ("09-online-break", "Spin it. Bank it. Sink it.", "Every cushion and spin plays out on the cloth"),
-    ("08-vs-online", "Play the world", "1 vs 1 online. The winner takes the pot"),
-    ("10-victory", "Win coins, crates, trophies", "Every win seals a reward crate"),
-    ("13-wheel", "Free spin every day", "Plus free coins every four hours"),
-    ("13c-lucky-rolling", "The Lucky Shot", "One free skill shot a day at the prize rings"),
+    ("08-vs-online","Play the world","Find a rival or invite a friend"),
+    ("10-victory","Climb the leagues","Win matches and collect trophies"),
+    ("13b-lucky","Daily Aim","New target every day"),
+    ("13c-lucky-rolling", "Stop inside the rings", "One precision shot each day"),
     ("11-friend-room", "Challenge your friends", "Send a link, play a private table"),
 ]
 
@@ -81,7 +81,7 @@ def feature_graphic():
     d.text((56, 150), "CUE", font=logo, fill=(255, 253, 243))
     d.text((56 + d.textlength("CUE", font=logo), 150), "MASTER", font=logo, fill=(255, 208, 91))
     d.text((60, 255), "The world is your table.", font=ImageFont.truetype(SEMI, 34), fill=(255, 253, 243))
-    d.text((60, 305), "Fourteen cities. Online rivals. One billion-coin table.", font=ImageFont.truetype(SEMI, 22), fill=(169, 196, 214))
+    d.text((60, 305), "Fourteen cities. Online rivals. Free entry.", font=ImageFont.truetype(SEMI, 22), fill=(169, 196, 214))
     return out.convert("RGB")
 
 

@@ -1,3 +1,4 @@
+import { useDeadline } from "./useDeadline";
 import React, { useEffect, useRef, useState } from "react";
 import {
   View,
@@ -9,6 +10,7 @@ import {
 } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { LinearGradient } from "expo-linear-gradient";
+import { eventState } from "./tournament";
 import type { LobbyProps } from "./Lobby";
 import { Press, Enter, Pulse } from "./motion";
 import { api, Today } from "./api";
@@ -32,6 +34,10 @@ export default function HomeLobby(p: LobbyProps) {
   // which is every time they come back from collecting something.
   const [today, setToday] = useState<Today | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [day, setDay] = useState(0);
+  useDeadline(today ? Date.parse(today.resetsAt) : NaN, () => {
+    setDay((d) => d + 1);
+  });
   useEffect(() => {
     let alive = true;
     void api<Today>("/me/today")
@@ -45,7 +51,7 @@ export default function HomeLobby(p: LobbyProps) {
     return () => {
       alive = false;
     };
-  }, [p.player.coins, p.player.rubies, p.player.crates]);
+  }, [p.player.coins, p.player.rubies, day]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -62,7 +68,9 @@ export default function HomeLobby(p: LobbyProps) {
   };
   const played =
     (p.player.stats.cpuMatches || 0) + (p.player.stats.onlineMatches || 0);
-  const open = p.catalog.tournaments.find((t) => t.status === "open");
+  const open = p.catalog.tournaments.find(
+    (t) => eventState(t, false, now) === "Open",
+  );
   const cards: {
     title: string;
     caption: string;
@@ -76,7 +84,7 @@ export default function HomeLobby(p: LobbyProps) {
     {
       title: "Play Online",
       emblem: "globe",
-      caption: "1 vs 1 · winner takes the pot",
+      caption: "1 vs 1 · Climb the leaderboard",
       cta: "PLAY",
       art: venueArt.heritage,
       accent: "#24dbb3",
@@ -132,7 +140,7 @@ export default function HomeLobby(p: LobbyProps) {
     {
       title: "Tournaments",
       emblem: "award",
-      caption: open ? "Open now · win coins" : "Events and prizes",
+      caption: open ? "Free entry · ranked scores" : "Events and prizes",
       cta: "ENTER",
       art: venueArt.jade,
       accent: "#ff8a5c",
@@ -175,19 +183,9 @@ export default function HomeLobby(p: LobbyProps) {
           icon="calendar"
           label={today ? `Day ${today.streak.day || 1}` : "Rewards"}
           a11y="Daily rewards"
-          badge={
-            !!(ready?.daily || ready?.spin || ready?.lucky || ready?.missions)
-          }
+          badge={!!(ready?.daily || ready?.missions)}
           onPress={() =>
-            p.onHub(
-              ready?.daily
-                ? "daily"
-                : ready?.spin
-                  ? "spin"
-                  : ready?.lucky
-                    ? "lucky"
-                    : "missions",
-            )
+            p.onHub(!ready?.daily && ready?.missions ? "missions" : "daily")
           }
         />
         <Side
@@ -289,15 +287,11 @@ export default function HomeLobby(p: LobbyProps) {
       <View style={s.column}>
         <Side image={icons.gift} label="Shop" a11y="Shop" onPress={p.onShop} />
         <Side
-          image={icons.crate.club}
-          label={
-            p.player.crates
-              ? `${p.player.crates} crate${p.player.crates === 1 ? "" : "s"}`
-              : "Crates"
-          }
-          a11y="Crates"
-          badge={!!p.player.crates}
-          onPress={p.onRewards}
+          icon="target"
+          label="Daily Aim"
+          a11y="Daily Aim"
+          badge={!!ready?.lucky}
+          onPress={() => p.onHub("lucky")}
         />
         <Side icon="grid" label="More" a11y="More options" onPress={p.onMore} />
       </View>

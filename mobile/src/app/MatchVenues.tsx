@@ -7,7 +7,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from "react-native";
-import { Player, Venue, coinsShort, lockOf } from "./api";
+import { Player, Venue, lockOf } from "./api";
 import { venueArt } from "./art";
 import { Press, Enter, Tap } from "./motion";
 import { online } from "../game/online";
@@ -25,7 +25,6 @@ export default function MatchVenues({
   busy,
   onEnter,
   onJoin,
-  onShop,
   onClose,
   initialMode = "online",
 }: {
@@ -34,8 +33,6 @@ export default function MatchVenues({
   busy: boolean;
   onEnter: (v: Venue, mode: VenueMode) => void;
   onJoin: () => void;
-  /** Short of an entry fee: the shop, where a video or a pack fixes it. */
-  onShop: () => void;
   onClose: () => void;
   initialMode?: VenueMode;
 }) {
@@ -63,8 +60,7 @@ export default function MatchVenues({
                     ? "Open a private table and share the code"
                     : online.online > 1
                       ? `${online.online.toLocaleString()} players online`
-                      : "Winner takes the pot"}{" "}
-              · {player.coins.toLocaleString()} coins
+                      : "Online head-to-head"}
             </Text>
           )}
         </View>
@@ -122,8 +118,9 @@ export default function MatchVenues({
         contentContainerStyle={s.rail}
       >
         {venues.map((v, i) => {
-          const lock = lockOf(player, v),
-            poor = player.coins < v.entry;
+          const lock = lockOf(player, v);
+          const wins = player.venueWins?.[v.id] || 0,
+            goal = venues[i + 1]?.wins || 0;
           return (
             <Enter key={v.id} index={i} style={s.card}>
               <Image
@@ -139,43 +136,74 @@ export default function MatchVenues({
               )}
               <Text style={s.name}>{v.name}</Text>
               <Text style={s.copy}>{v.subtitle}</Text>
-              {/* The prize is the number that matters; the entry comes off when the rack
-                  starts, as players expect. Pass & play pays no pot, so it shows the fee. */}
-              <Text style={s.fee}>
-                ◉ {coinsShort(mode === "local" ? v.entry : v.entry * 2)}
-              </Text>
+              <View style={{ marginTop: "auto", gap: 6, paddingVertical: 8 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text style={s.venueWins}>
+                    {wins} {wins === 1 ? "win" : "wins"}
+                  </Text>
+                  <Text
+                    style={{
+                      color: "#bbd9ec",
+                      fontWeight: "700",
+                      fontSize: 11,
+                    }}
+                  >
+                    {goal
+                      ? Math.min(wins, goal) +
+                        " / " +
+                        goal +
+                        " · " +
+                        venues[i + 1].name
+                      : "Final city"}
+                  </Text>
+                </View>
+                {goal > 0 && (
+                  <View style={{ flexDirection: "row", gap: 3 }}>
+                    {Array.from({ length: goal }, (_, k) => (
+                      <View
+                        key={k}
+                        style={{
+                          height: 5,
+                          flex: 1,
+                          borderRadius: 3,
+                          backgroundColor: k < wins ? "#32efbf" : "#385264",
+                        }}
+                      />
+                    ))}
+                  </View>
+                )}
+              </View>
               <Press
                 accessibilityRole="button"
                 accessibilityLabel={
-                  lock
-                    ? `${v.name} is locked. ${lock}`
-                    : `Enter ${v.name} for ${v.entry.toLocaleString()} coins`
+                  lock ? `${v.name} is locked. ${lock}` : "Enter " + v.name
                 }
                 disabled={busy || !!lock}
-                onPress={() => (poor ? onShop() : onEnter(v, mode))}
+                onPress={() => onEnter(v, mode)}
                 style={[
                   s.button,
-                  // Locked and unaffordable rooms are states, not offers: they stay dark.
-                  lock || poor ? s.quiet : s.primary,
+                  lock ? s.quiet : s.primary,
                   busy && { opacity: 0.5 },
                 ]}
               >
-                <Text
-                  style={[s.buttonText, (lock || poor) && { color: "#9fb6c7" }]}
-                >
+                <Text style={[s.buttonText, lock && { color: "#9fb6c7" }]}>
                   {lock
                     ? lock
-                    : poor
-                      ? "Get coins"
-                      : busy
-                        ? "Starting…"
-                        : mode === "online"
-                          ? "Find opponent"
-                          : mode === "friend"
-                            ? "Invite a friend"
-                            : mode === "cpu"
-                              ? "Play a rival"
-                              : "Enter match"}
+                    : busy
+                      ? "Starting…"
+                      : mode === "online"
+                        ? "Find opponent"
+                        : mode === "friend"
+                          ? "Invite a friend"
+                          : mode === "cpu"
+                            ? "Play a rival"
+                            : "Enter match"}
                 </Text>
               </Press>
             </Enter>
@@ -235,7 +263,7 @@ const s = StyleSheet.create({
   },
   art: { width: "100%", borderRadius: 7, flexShrink: 1, minHeight: 40 },
   name: { fontSize: 17, fontWeight: "600", color: "#f2efe3", marginTop: 8 },
-  fee: { fontSize: 15, color: "#e5c78c", marginVertical: 8, marginTop: "auto" },
+  venueWins: { fontSize: 13, fontWeight: "800", color: "#56f5cd" },
   join: { backgroundColor: "#24dbb3", borderColor: "#7ff0d6" },
   button: {
     minHeight: 44,

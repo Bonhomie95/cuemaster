@@ -13,7 +13,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { api, Player } from "./api";
 import { Avatar } from "./avatar";
 import { Press, Enter, Tap } from "./motion";
-type Area = "wallet" | "leaderboard" | "blocked";
+type Area = "leaderboard" | "blocked";
 type Icon = React.ComponentProps<typeof Feather>["name"];
 
 /** One button shape for the whole club: a gold primary, or dark glass for everything else. */
@@ -92,20 +92,15 @@ export default function AccountCenter({
   const [metric, setMetric] = useState<"trophies" | "xp">("trophies");
   const scroll = useRef<ScrollView>(null);
   const [scope, setScope] = useState<"global" | "country">("global"),
-    [address, setAddress] = useState(""),
-    [confirmed, setConfirmed] = useState(false),
     [selected, setSelected] = useState<any>(null),
     [details, setDetails] = useState("");
   const path =
-    area === "wallet"
-      ? "/me/usdc"
-      : area === "blocked"
-        ? "/me/blocked"
-        : `/leaderboard?scope=${scope}&metric=${metric}`;
+    area === "blocked"
+      ? "/me/blocked"
+      : `/leaderboard?scope=${scope}&metric=${metric}`;
   async function refresh() {
     const result = await api(path);
     setData(result);
-    if (area === "wallet") setAddress(result.wallet?.address || "");
   }
   useEffect(() => {
     let active = true;
@@ -115,7 +110,6 @@ export default function AccountCenter({
       .then((result) => {
         if (active) {
           setData(result);
-          if (area === "wallet") setAddress(result.wallet?.address || "");
         }
       })
       .catch((e) => active && setError(e.message))
@@ -146,11 +140,7 @@ export default function AccountCenter({
       <View style={s.header}>
         <View>
           <Text style={s.title}>
-            {area === "wallet"
-              ? "USDC rewards"
-              : area === "blocked"
-                ? "Blocked players"
-                : "Leaderboard"}
+            {area === "blocked" ? "Blocked players" : "Leaderboard"}
           </Text>
         </View>
         <Button icon="arrow-left" label="Back" onPress={onClose} />
@@ -181,112 +171,6 @@ export default function AccountCenter({
           onPress={() => void work(refresh)}
           disabled={busy}
         />
-      ) : area === "wallet" ? (
-        <Card>
-          <View style={s.header}>
-            <Text style={s.heading}>Base · USDC</Text>
-            <Text style={s.badge}>PAYOUTS NOT ACTIVE</Text>
-          </View>
-          <Text style={s.copy}>
-            Prepare your prize address. Saving it does not create a balance,
-            deposit funds or enable withdrawals. Eligible competitions will show
-            their entry terms and rewarded positions before you join.
-          </Text>
-          <Text style={s.label}>BASE WALLET ADDRESS</Text>
-          <TextInput
-            accessibilityLabel="Base wallet address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={address}
-            onChangeText={(v) => {
-              setAddress(v);
-              setConfirmed(false);
-            }}
-            maxLength={42}
-            placeholder="0x…"
-            placeholderTextColor="#7f95a8"
-            style={s.input}
-          />
-          <Text style={s.copy}>
-            Use a wallet you control on Base (chain 8453). TRON / TRC20 is not
-            supported for USDC.
-          </Text>
-          <Tap
-            accessibilityRole="checkbox"
-            accessibilityLabel="I confirm this is my Base address"
-            accessibilityState={{ checked: confirmed }}
-            onPress={() => setConfirmed(!confirmed)}
-            style={({ pressed }) => [s.check, pressed && { opacity: 0.7 }]}
-          >
-            <Feather
-              name={confirmed ? "check-square" : "square"}
-              size={19}
-              color={confirmed ? "#24dbb3" : "#8fa8bb"}
-            />
-            <Text style={s.copy}>I confirm this is my Base address.</Text>
-          </Tap>
-          <View style={s.actions}>
-            <Button
-              primary
-              icon="save"
-              label={busy ? "Saving…" : "Save payout address"}
-              disabled={busy || !confirmed || !address.trim()}
-              onPress={() =>
-                void work(async () => {
-                  await api("/me/usdc", "PUT", {
-                    network: "base",
-                    address,
-                    acknowledgeNetwork: true,
-                  });
-                  await refresh();
-                  setConfirmed(false);
-                  setNotice(
-                    "Address saved. Wallet ownership verification is still required before any payout.",
-                  );
-                })
-              }
-            />
-            {!!data.wallet && (
-              <Button
-                icon="trash-2"
-                label="Remove saved address"
-                disabled={busy}
-                onPress={() =>
-                  void work(async () => {
-                    await api("/me/usdc", "DELETE");
-                    await refresh();
-                    setConfirmed(false);
-                    setNotice("Payout address removed.");
-                  })
-                }
-              />
-            )}
-          </View>
-          {!!data.wallet && (
-            <View style={s.statusRow}>
-              <Feather
-                name={data.wallet.verified ? "shield" : "shield-off"}
-                size={15}
-                color={data.wallet.verified ? "#24dbb3" : "#ffb82e"}
-              />
-              <Text style={s.copy}>
-                Ownership {data.wallet.verified ? "verified" : "not verified"} ·
-                Network Base
-              </Text>
-            </View>
-          )}
-          <View style={s.divider} />
-          <Text style={s.heading}>Prize history</Text>
-          {data.payouts.length ? (
-            data.payouts.map((p: any) => (
-              <Text key={p.id} style={s.copy}>
-                {p.amount} USDC · {p.status} · {p.network}
-              </Text>
-            ))
-          ) : (
-            <Text style={s.copy}>No prize payouts yet.</Text>
-          )}
-        </Card>
       ) : area === "blocked" ? (
         <Card>
           {data.players?.length ? (

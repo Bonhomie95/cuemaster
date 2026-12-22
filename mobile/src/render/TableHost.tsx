@@ -102,24 +102,31 @@ export function TableHost() {
   // generate them in one blocking go on the JS thread and freeze the welcome screen.
   const [warm, setWarm] = useState(false);
   useEffect(() => {
-    void warmTextures().then(() => setWarm(true));
-  }, []);
+    let active = true;
+    void warmTextures().then(
+      () => {
+        if (active) setWarm(true);
+      },
+      () => {
+        if (active) tableHost.useCompatibility();
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [host.attempt]);
   useEffect(() => {
-    if (!warm || host.ready || host.error || host.compatibility) return;
+    if (host.ready || host.error || host.compatibility) return;
     // A context that never draws falls back to the 2D table. The budget is generous because it
     // runs from app start, not from the moment a player taps Play.
     const timer = setTimeout(
       () => {
-        if (Platform.OS !== "web") state.compatibility = true;
-        else
-          state.error =
-            "The graphics did not start. Try again, and check that the browser has graphics acceleration enabled.";
-        notify();
+        if (!state.ready) tableHost.useCompatibility();
       },
-      Platform.OS === "web" ? 30000 : 45000,
+      host.active ? 7000 : 30000,
     );
     return () => clearTimeout(timer);
-  }, [warm, host.ready, host.error, host.compatibility, host.attempt]);
+  }, [host.active, host.ready, host.error, host.compatibility, host.attempt]);
   if (!warm || host.compatibility || host.error) return null;
   return (
     // Never flattened: with opacity 1 and pointer events "auto" the new architecture would drop
@@ -139,9 +146,8 @@ export function TableHost() {
     >
       <SceneBoundary
         key={host.attempt}
-        onError={(message) => {
-          state.error = message;
-          notify();
+        onError={() => {
+          tableHost.useCompatibility();
         }}
       >
         <Canvas

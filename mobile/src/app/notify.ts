@@ -2,7 +2,7 @@ import { Platform } from "react-native";
 import type { Today } from "./api";
 
 /**
- * Local reminders: the crate that finished, the free coins that refilled, the streak about to
+ * Local reminders for free coins and the daily streak about to
  * break. They are scheduled on the phone from times the server already sent, so nothing about
  * the player leaves the device and no push service is involved.
  *
@@ -53,7 +53,6 @@ export async function remind(
   body: string,
   ask = true,
 ) {
-  // A time that has come (a video took the hour off, the crate opened early) clears the old one.
   if (when.getTime() <= Date.now() + 30_000) return forget(id);
   const n = await allowed(ask);
   if (!n) return;
@@ -83,7 +82,7 @@ export function comeBack() {
     "comeback",
     new Date(Date.now() + 3 * 86_400_000),
     "Your table is waiting",
-    "Free coins and a spin are ready. One rack?",
+    "A fresh Daily Aim target is waiting. One rack?",
     false,
   );
 }

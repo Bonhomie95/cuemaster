@@ -97,20 +97,9 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
 - **Store pictures** (same folder): 8 captioned Google Play screenshots (1920×1080), the Play
   feature graphic (1024×500) and icon (512×512), and 8 App Store screenshots for the 6.9″ iPhone
   (2868×1320). All are the real game.
-- **Store video** (`artifacts/store-listing/video/`, made with `tools/store-video/`, re-cut 9 Dec):
-  26 seconds of one real match in Paris on the final maths: match card, break, one of your pots,
-  the house rival swinging onto its line and potting, your black, the Level 11 card and the win
-  card (2,000 coins, a sealed crate, XP). The referee verified that win. A full match runs past
-  4,000 frames, and "Keep playing" on a level-up card leaves the table, so the win card was taken
-  from the frame before it and held.
-  `appstore-1920x886.mp4` is the App Store app preview for the 6.9″ iPhone in landscape; it goes
-  on with version 1.0.1 once 1.0 is approved, so the 1.0 review is left alone.
-  `youtube-1920x1080.mp4` is for Play, which only takes a YouTube link: upload it to YouTube
-  (public or unlisted, monetization off, not age-restricted, embedding allowed), then paste the
-  video's own link (not a playlist or channel, no time code) under Main store listing → Video.
+- The December store preview shows an earlier reward system. Capture the current match flow before publishing new store media.
 - **Live server and policy pages** at `https://cuemaster-api.onrender.com`: privacy, terms,
-  support, account deletion and reward odds under `/legal/`. The update with the 14 cities
-  (250 to a billion), the city unlocks and the video fixes went live on 9 November.
+  support and account deletion under `/legal/`. Check `/config` for competition version 2 before mobile rollout.
 - **Expo project** `bonhomie95/cuemaster` is created and linked. Testing runs on the iPhone
   simulator and the Android emulator for now; the TestFlight upload (section 3, step 3) waits
   until you want it.
@@ -126,7 +115,7 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
    and every online match in progress breaks.
 2. **AdMob (free).** admob.google.com → sign in → Apps → Add app → Android → "not listed on an
    app store yet" → name `CueMaster` → copy the **App ID** (looks like `ca-app-pub-…~…`). Then
-   Ad units → Add ad unit → **Rewarded** → name `Crate video` → copy the **Ad unit ID** (looks
+   Ad units → Add ad unit → **Rewarded** → name `Coin video` → copy the **Ad unit ID** (looks
    like `ca-app-pub-…/…`). Do the same for iOS. Open each rewarded unit → Server-side
    verification → callback URL `https://cuemaster-api.onrender.com/ads/reward`. Send me the four
    IDs; they are not secret.
@@ -152,7 +141,7 @@ it today. An organization account (registered with a D-U-N-S number) skips that 
    - Ads: **Yes**, my app contains ads
    - Content rating: category Game. No violence, sexual content, drugs or real-money gambling.
      Players see each other's names and can send six preset chat lines, with no free-text chat.
-     In-app purchases: yes. Crates are random rewards earned by playing; they are never sold.
+     In-app purchases are optional and have fixed contents.
    - Target audience: **18 and over** only
    - News app: no. Government app: no. Financial features: none. Health: no.
    - Advertising ID: **No** (the permission is removed from the app)
@@ -174,7 +163,7 @@ it today. An organization account (registered with a D-U-N-S number) skips that 
      release with the same file → add yourself as a tester → install and check → then
      Production (step 6).
 5. **In-app products** (Monetize with Play → Products → In-app products): Play first asks for a
-   payments profile (bank and tax details, You). Then create the 12 products in the table below
+   payments profile (bank and tax details, You). Then create the 16 products in the table below
    with exactly these ids, set each price, and **Activate**. Then section 5.
 6. **Production release:** this needs a build with your own AdMob IDs (version code 3); I make
    it when you send them. Then Test and release → Production → Create new release → upload →
@@ -206,18 +195,17 @@ it today. An organization account (registered with a D-U-N-S number) skips that 
    Review, which is separate from App Review.
 5. **In-app purchases:** your app → Monetization → In-App Purchases → + → type **Consumable** →
    reference name → product ID from the table → Create → price → App Store localization
-   (display name and description) → review screenshot (any picture of the shop) → Save. All 12
+   (display name and description) → review screenshot (any picture of the shop) → Save. All 16
    are reviewed together with version 1.0.
 6. **App Privacy:** your app → App Privacy → see "Privacy answers" below. Privacy policy URL:
    `https://cuemaster-api.onrender.com/legal/privacy`.
-7. **Age rating:** App Information → Age Rating. Apple's ratings are now 4+, 9+, 13+, 16+ and
-   18+. Answer truthfully: no violence, sexual content or drugs; no real-money gambling; the free
-   daily prize wheel and earned reward crates are mild simulated gambling; chat is six preset
-   lines only. Then choose **18+**, which matches the game's own age gate.
+7. **Age rating:** Review the questionnaire against the current build. Matches and events
+   are free to enter. Players can exchange preset chat lines only. The app retains its 18+
+   age gate.
 8. **Version 1.0 page:** the 8 screenshots under "iPhone 6.9″ Display"; subtitle, description
    and keywords from "Store text"; support URL `https://cuemaster-api.onrender.com/legal/support`;
    copyright `2026 Bonhomie LLC`; Build → choose the production build; In-App Purchases → add all
-   12; App Review Information → sign-in required **No**, your name, phone and email, and paste
+   16; App Review Information → sign-in required **No**, your name, phone and email, and paste
    the review notes; Version Release → **Manually release this version**. Also App Information →
    category Games → Sports (secondary Board), and Pricing and Availability → Free. Then **Add
    for Review → Submit for Review**. Review usually takes one to three days.
@@ -286,11 +274,15 @@ Play. The server enforces "once per account" for the starter pack and "this seas
 | Product id       | Gives                                                            | Price  |
 | ---------------- | ---------------------------------------------------------------- | ------ |
 | `rubies.handful` | 20 rubies                                                        | $0.99  |
+| `rubies.duo` | 42 rubies | $1.99 |
+| `rubies.roll` | 64 rubies | $2.99 |
 | `rubies.pouch`   | 110 rubies (+10%)                                                | $4.99  |
 | `rubies.chest`   | 240 rubies (+20%)                                                | $9.99  |
 | `rubies.vault`   | 650 rubies (+30%)                                                | $24.99 |
 | `rubies.hoard`   | 1,400 rubies (+40%)                                              | $49.99 |
 | `coins.pile`     | 2,000 coins                                                      | $0.99  |
+| `coins.duo` | 4,200 coins | $1.99 |
+| `coins.roll` | 6,400 coins | $2.99 |
 | `coins.stack`    | 11,000 coins (+10%)                                              | $4.99  |
 | `coins.bag`      | 24,000 coins (+20%)                                              | $9.99  |
 | `coins.vault`    | 65,000 coins (+30%)                                              | $24.99 |
@@ -302,52 +294,31 @@ Play. The server enforces "once per account" for the starter pack and "this seas
 
 - **Name (both):** `CueMaster: 3D Pool Billiards`
 - **Motto:** `The world is your table` (8 Dec, the owner's call: the game is for the world, so no copy leads with one city or country; it replaced "From Lagos to Monaco" everywhere)
-- **Play short description:** `8-ball pool around the world: win your way up to the billion-coin table.`
-- **App Store subtitle:** `Pool: the world is your table` (set 8 Dec while 1.0 waited for review, which it did not disturb; it replaced "Pool from Lagos to Monaco". Never "8 ball" in the subtitle: a 4.3(a) rejection on 14 Nov)
-- **App Store keywords:** `pool,cue,billiards,snooker,multiplayer,friends,trick,shot,spin,offline,daily,league,cities,physics`
-- **App Store promotional text:** `Fourteen landmark tables around the world, a Daily Shot everyone plays on the same layout, and online racks refereed by the server. Physics built from scratch.`
+- **Play short description** `Play 3D 8-ball pool online, challenge friends and unlock 14 city tables.`
+- **App Store subtitle** `Online duels & offline drills`
+- **App Store keywords** `multiplayer,friends,8ball,league,spin,trick,shots,practice,physics,sports,challenge,tournaments`
+- **App Store promotional text** `Line up a match with a friend, climb 14 city tables and test your touch on a new Daily Aim target each day.`
 - **Category:** Games → Sports (App Store secondary: Board)
 - **Never** use another game's name (such as "8 Ball Pool") in store text.
 
-**Full description (both stores; Play still shows the 11 Nov wording until the next `tools/play-upload.mjs` run):**
+**Full description for both stores**
 
 ```
-The world is your table. CueMaster is 3D pool across fourteen real cities, each with its own table, landmark and trick shots. Coins alone do not open the next city: you have to win there first, and the climb ends at a Monaco table where the entry is a billion coins.
+Play 3D pool across 14 cities, from Lagos to Monaco. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Every match and tournament is free to enter.
 
-THE DAILY SHOT
-One layout for every player in the world each day. Fewest shots wins.
+CONTROL THE CUE
+Drag the cue itself to line up a cut, or use the fine-aim wheel for a small adjustment. Pull back for power and add draw, follow or side spin. Watch the ball catch the cushion or rattle in the jaws, then replay a practice shot in slow motion.
 
-FOURTEEN CITIES, ONE BILLION-COIN TABLE
-Lagos, London, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Cairo, Mumbai, Rome, Sydney, Singapore and Monaco. Each city has its own felt, its own landmark and its own trick shots to learn.
+CLIMB THE CITY LADDER
+Win matches to unlock new tables. Start with classic 8-ball and work up to calling the 8, calling every pocket and playing the 8 into your last pocket. A gold ring marks your choice.
 
-PHYSICS, NOT ANIMATION
-Every shot behaves the way it would on the felt: draw, follow and side spin change each rebound, cushions grip, and a ball struck slightly off line rattles in the jaws. Slow-motion instant replay shows exactly how your best shot went in.
+PLAY WITH FRIENDS
+Share a table code for a private match, play two on one phone or join online matchmaking. The server checks each online shot. When no one is available, a computer opponent can fill the seat. Public wins count toward weekly leagues.
 
-PLAY ONLINE, REFEREED BY THE SERVER
-• 1v1 online: the winner takes the pot, and every shot is ruled on the server, so nobody can cheat their way to a win
-• Invite a friend to a private table with a code or a link
-• Rematch, quick chat and trophies for every win
-• Weekly leagues from Bronze to Diamond: win the most pots by Sunday to move up
+A NEW TARGET EACH DAY
+Daily Aim gives you one shot to stop the cue ball inside the rings. The angle and distance change each day. In Daily Shot, everyone plays the same layout and the fewest shots win. Work on your spin offline or try two trick shots in each city.
 
-PLAY YOUR WAY
-• House rivals that adapt to your form when you want a quick rack
-• 2-player pass & play on one phone
-• Practice drills for cut shots, spin and clearing the table, and free play offline
-
-PROPER 8-BALL RULES
-Groups, fouls, ball in hand and break choices are all here, so a smart safety matters as much as a long pot.
-
-SOMETHING TO WIN EVERY DAY
-Daily login rewards, free coins every four hours, a free spin, the Lucky Shot at the prize rings, three daily missions, the season CueMaster Pass, a reward crate for every win and a piggy bank that fills with every match.
-
-SIMPLE CONTROLS, DEEP GAME
-Drag to aim, set spin with a touch, pull back for power. Easy to pick up, hard to master.
-
-Reward videos are always your choice, and nothing interrupts a rack.
-
-Chalk your cue, pick a city and break.
-
-Optional in-app purchases. Optional reward videos. Coins and rubies are virtual items with no cash value.
+Optional in-app purchases and reward videos. Coins and rubies are in-game items with no cash value.
 ```
 
 **Review notes (paste into both consoles):**
@@ -359,15 +330,9 @@ Optional in-app purchases. Optional reward videos. Coins and rubies are virtual 
    ten seconds, the player is seated against a computer-controlled opponent from a roster of
    named player profiles, on the same server under the same rules; the Terms of Service state
    this ("Online opponents"). The separate Vs Computer mode is labelled HOUSE in the game.
-3. Purchases: coin packs, ruby packs, a one-time starter pack, the season pass (premium track)
-   and breaking the piggy bank, which pays the exact coin amount shown in the shop. Crates are
-   earned by winning; rubies or a rewarded video only shorten the timer, and a crate's contents
-   are fixed when it is earned.
-4. The Lucky Shot (Daily rewards → Lucky Shot) is a skill shot: the prize depends only on where
-   the cue ball stops, as our server replays the shot. Nothing is drawn at random. The prize
-   wheel is free (one spin a day, more for an optional video). Odds and rules for every reward:
-   https://cuemaster-api.onrender.com/legal/odds
-5. No real-money prizes, no cash-out, no crypto. Coins and rubies have no value outside the game.
+3. Optional purchases include coins, rubies, the starter pack, a seasonal pass and the displayed piggy bank balance. Cues unlock permanently.
+4. Daily Aim allows one free shot a day. The server replays the shot to check where the cue ball stopped relative to the daily target.
+5. Matches and tournaments are free. Event placement awards are fixed in-game items. Coins and rubies have no value outside the game.
 6. Account deletion: Profile → Delete account, or
    https://cuemaster-api.onrender.com/legal/delete-account
 ```

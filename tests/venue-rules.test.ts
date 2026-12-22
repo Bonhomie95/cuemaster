@@ -1,3 +1,4 @@
+import { showPocket } from "../mobile/src/render/pockets";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -230,6 +231,7 @@ test("the aim line calls the pocket it sends the object ball to", () => {
     gz = eight.z - ((W - eight.z) / d) * 0.0572;
   s.angle = Math.atan2(gz, gx + H / 2);
   assert.equal(s.calledPocket, 5);
+  assert.deepEqual(s.pocketCall, { index: 5, kind: "auto" });
 });
 
 test("computer self-play finishes racks at every seated tier and the referee agrees", () => {
@@ -344,4 +346,29 @@ test("Classic play is unchanged, bit for bit", () => {
   }
   const digest = createHash("sha256").update(JSON.stringify(log)).digest("hex");
   assert.equal(digest, CLASSIC, "Classic changed");
+});
+
+test("only the called pocket stays lit, including after a change or stroke", () => {
+  const s = onTheEight(1);
+  const visible = () =>
+    [0, 1, 2, 3, 4, 5].filter((i) => showPocket(s.pocketCall, i));
+  s.aim(Math.PI / 2);
+  assert.equal(visible().length, 6);
+  assert.ok(s.callPocket(2));
+  assert.deepEqual(visible(), [2]);
+  assert.ok(s.callPocket(4));
+  assert.deepEqual(visible(), [4]);
+  s.callPocket(4);
+  assert.equal(visible().length, 6);
+  s.callPocket(0);
+  s.power = 0.3;
+  s.shoot();
+  assert.deepEqual(visible(), [0]);
+  s.progress.finished = true;
+  assert.deepEqual(visible(), []);
+  const last = onTheEight(3);
+  last.progress.pocketOf[7] = 3;
+  assert.deepEqual(last.pocketCall, { index: 3, kind: "last" });
+  assert.equal(last.callPocket(2), false);
+  assert.equal(last.pocketCall?.index, 3);
 });

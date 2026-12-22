@@ -1,11 +1,11 @@
 import { assertProductionConfig, listenHost } from "./config";
 import { installLegal, legalConfigured } from "./legal";
-import { installRewards, crateAwardStage, publicCrate } from "./rewards";
 import { installDaily, track, addPassXp, DAILY } from "./daily";
 import { installStore, billingConfigured, piggyDeposit } from "./store";
 import { installLeagues, recordLeague } from "./leagues";
 import { installAds, adsConfigured, clientRedeemAllowed } from "./ads";
 import { installLive } from "./live";
+import { recoverInterruptedRacks } from "./freePlay";
 import { installLinks } from "./links";
 import { installInvites, settleInvite } from "./invites";
 import {
@@ -65,8 +65,11 @@ const users = db.collection<any>("players"),
   nonces = db.collection<any>("nonces");
 await Promise.all([
   db
-    .collection("walletChallenges")
-    .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    .collection("liveMatches")
+    .createIndex(
+      { status: 1 },
+      { partialFilterExpression: { status: "active" } },
+    ),
   sessions.createIndex({ tokenHash: 1 }, { unique: true }),
   db
     .collection("administrators")
@@ -90,7 +93,7 @@ await Promise.all([
   users.createIndex({ "providers.google": 1 }, { unique: true, sparse: true }),
   users.createIndex({ "providers.apple": 1 }, { unique: true, sparse: true }),
   entries.createIndex({ playerId: 1, eventId: 1 }, { unique: true }),
-  entries.createIndex({ eventId: 1, score: 1, submittedAt: 1 }),
+  entries.createIndex({ eventId: 1, score: 1, submittedAt: 1, playerId: 1 }),
   db.collection("purchases").createIndex({ playerId: 1, createdAt: -1 }),
   db
     .collection("adTickets")
@@ -98,6 +101,7 @@ await Promise.all([
   tickets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   nonces.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
 ]);
+await recoverInterruptedRacks(db);
 const events = db.collection<any>("tournaments");
 await events.createIndex({ id: 1 }, { unique: true });
 // One round trip: every one counts on a cold start, which a player is waiting through.
@@ -186,7 +190,6 @@ const publicUser = (u: any) => ({
   // Anyone who has bought something never sees an interstitial.
   paying: (u.purchaseKeys || []).length > 0,
   trophies: u.trophies || 0,
-  crates: (u.crates || []).length,
   ownedCues: u.ownedCues || ["club"],
   selectedCue: u.selectedCue || "club",
   completed: u.completed || [],
@@ -252,7 +255,7 @@ app.get("/config", (_req, res) =>
     google: !!process.env.GOOGLE_CLIENT_IDS,
     googleWebClientId: process.env.GOOGLE_WEB_CLIENT_ID || "",
     apple: appleConfigured(),
-    cashPayouts: false,
+    competitionVersion: 2,
     onlineMatchmaking: true,
     legal: legalConfigured(),
     rubyStore: billingConfigured(),
@@ -280,7 +283,6 @@ app.get("/config", (_req, res) =>
       terms: publicUrl("/legal/terms"),
       support: publicUrl("/legal/support"),
       deleteAccount: publicUrl("/legal/delete-account"),
-      odds: publicUrl("/legal/odds"),
     },
   }),
 );
@@ -300,15 +302,14 @@ app.get("/catalog", async (_req, res) => {
         venues,
         challenges,
         cityChallenges,
-        // Players see events that run: an announcement is a "coming soon" card store review
-        // reads as placeholder content, and a USDC event advertises a real-money prize that does
-        // not exist. Both stay in the admin console and appear once opened.
         tournaments: (
           await events
             .find({
               status: { $nin: ["draft", "announced"] },
-              kind: { $ne: "crypto" },
+              currency: "coins",
+              entry: { $in: [0, null] },
             })
+            .sort({ status: -1, createdAt: -1 })
             .limit(100)
             .toArray()
         ).map(publicEvent),
@@ -320,10 +321,14 @@ app.get("/catalog", async (_req, res) => {
   res.type("json").send(await catalog.body);
 });
 app.post("/me/cue", required, async (req: any, res) => {
-  const { cueId } = z
-    .object({ cueId: z.enum(["club", "precision", "master"]) })
+  const { cueId, currency } = z
+    .object({
+      cueId: z.enum(["club", "precision", "master"]),
+      currency: z.enum(["coins", "rubies"]).default("coins"),
+    })
     .parse(req.body);
   const cue = cueById(cueId);
+  const cost = currency === "coins" ? cue.price : cue.rubies;
   if (cue.id === "club" || (req.player.ownedCues || []).includes(cue.id)) {
     const u = await users.findOneAndUpdate(
       { _id: req.player._id },
@@ -335,11 +340,11 @@ app.post("/me/cue", required, async (req: any, res) => {
   const u = await users.findOneAndUpdate(
     {
       _id: req.player._id,
-      coins: { $gte: cue.price },
+      [currency]: { $gte: cost },
       ownedCues: { $ne: cue.id },
     },
     {
-      $inc: { coins: -cue.price },
+      $inc: { [currency]: -cost },
       $addToSet: { ownedCues: cue.id },
       $set: { selectedCue: cue.id },
     },
@@ -350,7 +355,9 @@ app.post("/me/cue", required, async (req: any, res) => {
   if (!current) return res.status(401).json({ error: "Please sign in again." });
   if ((current.ownedCues || []).includes(cue.id))
     return res.json(publicUser(current));
-  return res.status(409).json({ error: "Not enough coins for this cue." });
+  return res
+    .status(409)
+    .json({ error: `Not enough ${currency} for this cue.` });
 });
 const shotInput = z.object({
   angle: z.number().finite().min(-1000).max(1000),
@@ -366,7 +373,7 @@ const CPU_WIN_XP = 30;
  * they play, so their wins still replay the same here.
  */
 const BOT_PLACEMENT = 1;
-// Embedded match state makes charging and retry protection a single atomic write.
+// Creating a match and recording its retry key are a single atomic write.
 app.post("/local-matches/start", required, async (req: any, res) => {
   const { venueId, requestId, mode, rules, placement } = z
     .object({
@@ -394,7 +401,6 @@ app.post("/local-matches/start", required, async (req: any, res) => {
   const match = {
     id: requestId,
     venueId: v.id,
-    entry: v.entry,
     mode,
     rules: Math.min(v.rules, rules),
     placement: mode === "cpu" ? Math.min(BOT_PLACEMENT, placement) : 0,
@@ -410,12 +416,10 @@ app.post("/local-matches/start", required, async (req: any, res) => {
   const updated = await users.findOneAndUpdate(
     {
       _id: u._id,
-      coins: { $gte: v.entry },
       "localMatch.status": { $ne: "active" },
       localEntryIds: { $ne: requestId },
     },
     {
-      $inc: { coins: -v.entry },
       $set: { localMatch: match },
       // Retry protection only needs recent requests; the last 50 keep the player's document from
       // growing with every match they ever start (every request reads the whole document).
@@ -428,7 +432,7 @@ app.post("/local-matches/start", required, async (req: any, res) => {
       error:
         u.localMatch?.status === "active"
           ? "Finish or quit your active local match first."
-          : "Not enough coins for this venue.",
+          : "This match is already open. Refresh and try again.",
     });
   res.status(201).json({ player: publicUser(updated), match });
 });
@@ -486,12 +490,6 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
     }
     if (!verified) won = false;
   }
-  // A win seals a reward crate. Crates mint nothing on their own: one crate unlocks at a time,
-  // so the coin rate is bounded by the clock rather than by how many wins a device claims.
-  // Pass-and-play has no rival seed to replay, so its wins cannot be verified and seal nothing.
-  const award = won && cpu ? crateAwardStage() : null;
-  // A verified win takes the pot, both entries, as an online win does.
-  const pot = award ? 2 * (match.entry || 0) : 0;
   const streak = {
     $cond: [
       {
@@ -554,18 +552,13 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
                 },
               }
             : {}),
-          ...(award
+          ...(verified
             ? {
-                ...award.fields,
-                coins: { $add: ["$coins", pot] },
                 xp: { $add: [{ $ifNull: ["$xp", 0] }, CPU_WIN_XP] },
                 // Only a refereed win counts toward an invite bonus: a quit or a thrown rack
                 // (an early 8) takes a throwaway guest a minute.
                 "stats.refereedWins": {
                   $add: [{ $ifNull: ["$stats.refereedWins", 0] }, 1],
-                },
-                "stats.coinsWon": {
-                  $add: [{ $ifNull: ["$stats.coinsWon", 0] }, pot],
                 },
                 // A refereed win at a table counts toward opening the next one.
                 [`venueWins.${match.venueId}`]: {
@@ -598,16 +591,11 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
     (!invited && updated) || (await users.findOne({ _id: req.player._id }));
   if (u.localMatch?.id !== req.params.id)
     return res.status(404).json({ error: "Match not found." });
-  // Coins move only on a referee-verified CPU win; pass-and-play results never pay anything.
-  const earned = (u.crates || []).find((c: any) => c.id === award?.crate.id);
   res.json({
     player: publicUser(u),
     match: u.localMatch,
-    crate: earned ? publicCrate(earned) : null,
     verified,
-    // Only a write that actually settled this match paid anything.
-    pot: updated && award ? pot : 0,
-    xp: updated && award ? CPU_WIN_XP : 0,
+    xp: updated && verified ? CPU_WIN_XP : 0,
   });
 });
 app.post("/auth/guest", authLimit, async (req, res) => {
@@ -620,7 +608,6 @@ app.post("/auth/guest", authLimit, async (req, res) => {
     xp: 0,
     coins: 1000,
     rubies: 0,
-    crates: [],
     completed: [],
     selectedTable: "heritage",
     providers: {},
@@ -716,7 +703,6 @@ app.post("/auth/provider", authLimit, async (req, res) => {
       xp: 0,
       coins: 1000,
       rubies: 0,
-      crates: [],
       completed: [],
       selectedTable: "heritage",
       providers: { [input.provider]: identity.subject },
@@ -919,7 +905,8 @@ const replayCpuMatch = (
   rules: number,
   placement: number,
 ) => referee({ match: { opponent, seed, actions, rules, placement } }, 40000);
-const replayLucky = (shot: object) => referee({ lucky: shot }, 12000);
+const replayLucky = (shot: object, date: string) =>
+  referee({ lucky: shot, date }, 12000);
 app.post(
   "/practice/complete",
   required,
@@ -1028,7 +1015,7 @@ const dailyBoard = async (eventId: string, blocked: string[]) =>
   entries
     .aggregate([
       { $match: { eventId, score: { $exists: true } } },
-      { $sort: { score: 1, submittedAt: 1 } },
+      { $sort: { score: 1, submittedAt: 1, playerId: 1 } },
       { $limit: 200 },
       {
         $lookup: {
@@ -1072,7 +1059,10 @@ async function rejectCopiedLeader(
 ) {
   const leader = await entries.findOne(
     { eventId, playerId: { $ne: playerId }, score: { $exists: true } },
-    { sort: { score: 1, submittedAt: 1 }, projection: { replay: 1 } },
+    {
+      sort: { score: 1, submittedAt: 1, playerId: 1 },
+      projection: { replay: 1 },
+    },
   );
   const same =
     leader?.replay?.length === shots.length &&
@@ -1176,7 +1166,6 @@ app.post(
     });
   },
 );
-installRewards(app, db, required, publicUser);
 installInvites(app, db, required, publicUser);
 installDaily(app, db, required, publicUser, replayLucky);
 installLeagues(app, db, required);
@@ -1188,12 +1177,14 @@ app.get("/tournaments/:id", required, async (req: any, res) => {
   const event = await events.findOne({
     id: req.params.id,
     status: { $ne: "draft" },
+    currency: "coins",
+    entry: { $in: [0, null] },
   });
   if (!event) return res.status(404).json({ error: "Event not found." });
   const board = await entries
     .aggregate([
       { $match: { eventId: event.id, score: { $exists: true } } },
-      { $sort: { score: 1, submittedAt: 1 } },
+      { $sort: { score: 1, submittedAt: 1, playerId: 1 } },
       { $limit: 200 },
       {
         $lookup: {
@@ -1248,36 +1239,45 @@ app.post(
     const event = await events.findOne({
       id: req.params.id,
       status: { $ne: "draft" },
+      currency: "coins",
+      entry: { $in: [0, null] },
     });
     if (!event) return res.status(404).json({ error: "Event not found." });
     if (!eventIsOpen(event))
       return res.status(409).json({
-        error: "Registration is not open. No payment has been taken.",
+        error: "Registration is closed.",
       });
     if (levelOf(req.player.xp) < event.level)
       return res.status(403).json({ error: "Level requirement not met." });
     if (req.body?.acceptRules !== true)
       return res.status(400).json({ error: "Please accept the event rules." });
-    const fee = Math.max(0, Math.floor(event.entry || 0));
-    if (fee > 0) {
-      // paidEvents makes the charge idempotent by construction: a retry, a duplicate tap or a
-      // crash between charging and recording the entry can never take a second fee.
-      const charged = await users.findOneAndUpdate(
+    // A single document reserves places atomically. Retrying a join reuses its place.
+    if (event.maxPlayers) {
+      const slot = await events.updateOne(
         {
-          _id: req.player._id,
-          coins: { $gte: fee },
-          paidEvents: { $ne: event.id },
+          id: event.id,
+          version: event.version,
+          status: "open",
+          locked: { $ne: true },
+          $or: [
+            { participants: req.player._id },
+            {
+              $expr: {
+                $lt: [
+                  { $size: { $ifNull: ["$participants", []] } },
+                  event.maxPlayers,
+                ],
+              },
+            },
+          ],
         },
-        { $inc: { coins: -fee }, $addToSet: { paidEvents: event.id } },
-        { returnDocument: "after" },
+        { $addToSet: { participants: req.player._id } },
       );
-      if (!charged) {
-        const current = await users.findOne({ _id: req.player._id });
-        if (!(current.paidEvents || []).includes(event.id))
-          return res.status(409).json({
-            error: `This event costs ${fee} coins and your balance is ${current.coins}.`,
-          });
-      }
+      if (!slot.matchedCount)
+        return res
+          .status(409)
+          .json({ error: "Tournament full or registration closed." });
+      if (slot.modifiedCount) catalog = null;
     }
     await entries.updateOne(
       { playerId: req.player._id, eventId: event.id },
@@ -1286,7 +1286,6 @@ app.post(
           _id: randomUUID(),
           playerId: req.player._id,
           eventId: event.id,
-          entry: fee,
           joinedAt: new Date(),
         },
       },
@@ -1310,6 +1309,8 @@ app.post(
     const event = await events.findOne({
       id: req.params.id,
       status: { $ne: "draft" },
+      currency: "coins",
+      entry: { $in: [0, null] },
     });
     if (!event || !eventIsOpen(event))
       return res.status(409).json({ error: "Event is not open." });
@@ -1333,6 +1334,13 @@ app.post(
     } catch (e) {
       return res.status(422).json({ error: (e as Error).message });
     }
+    // Processing a replay can span the closing time or a change by an admin.
+    const current = await events.findOne({
+      id: event.id,
+      version: event.version,
+    });
+    if (!eventIsOpen(current))
+      return res.status(409).json({ error: "Event is no longer open." });
     await entries.updateOne(
       {
         playerId: req.player._id,
@@ -1406,6 +1414,6 @@ const live = installLive(server, db, {
       DAILY.passXp.cpuMatch + (won ? DAILY.passXp.verifiedWin : 0),
     );
     void settleInvite(db, playerId).catch(() => {});
-    if (!match.private) void recordLeague(db, playerId, match.pot);
+    if (!match.private) void recordLeague(db, playerId, won ? 1 : 0);
   },
 });

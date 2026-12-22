@@ -1,3 +1,4 @@
+import { useDeadline } from "./useDeadline";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -20,30 +21,14 @@ import {
   Granted,
   LuckyResult,
   Player,
-  SpinResult,
   Today,
-  WheelSegment,
 } from "./api";
 import { H, W, LUCKY } from "../physics/engine";
 import { luckyColors } from "../render/textures";
-import { showRewardedVideo, untilGranted, useVideo } from "./ads";
 import { celebrate, tap, warn } from "./feedback";
 import { giftReminder, streakReminder } from "./notify";
 import { Press, Enter, CountUp, Pulse, PageFade } from "./motion";
 import IconButton from "./IconButton";
-
-/**
- * The daily-return screens: login streak, free gift, spin wheel, Lucky Shot, missions and the
- * CueMaster Pass, plus `DailyHub`, which puts them behind five tabs.
- *
- * Nothing here decides a reward. Every claim goes to the server, which rolls and pays it and
- * answers with the new balance and the whole board (`Today`); these screens only draw that.
- * Crates are shown by type, never by contents.
- *
- * Built for a landscape phone: about 330pt of height under the club's top bar, so everything
- * lays out in rows, sizes itself from the short edge of the window, and scrolls rather than
- * falling off the bottom.
- */
 
 type Icon = React.ComponentProps<typeof Feather>["name"];
 const C = {
@@ -57,15 +42,6 @@ const C = {
   ink: "#10233a",
   line: "#ffffff1c",
 };
-const TIER: Record<string, string> = {
-  practice: "#7f96a8",
-  club: "#24dbb3",
-  silver: "#9fb6c7",
-  gold: "#ffb82e",
-  champion: "#b98cff",
-  master: "#ff5f6d",
-};
-const tint = (tier?: string) => (tier && TIER[tier]) || C.dim;
 
 export type DailyProps = {
   /** Called with the updated player after every claim, so balances elsewhere move too. */
@@ -135,7 +111,6 @@ function useNow(every = 1000) {
   return now;
 }
 
-/** Whole units, like the crate timers: a gift that says "3h" and opens at 2h 59m looks broken. */
 function left(ms: number) {
   if (ms <= 0) return "now";
   const d = Math.floor(ms / 86400000),
@@ -147,15 +122,8 @@ function left(ms: number) {
 const plural = (n: number, one: string, many: string) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 type Part = { icon: Icon; color: string; text: string };
-/** A reward's parts, crate first. `short` drops the units the icon already says, for tight cells. */
 function parts(r: DailyReward, short = false) {
   const out: Part[] = [];
-  if (r.crate)
-    out.push({
-      icon: "package",
-      color: tint(r.crate.tier),
-      text: short ? r.crate.name.replace(/ crate$/i, "") : r.crate.name,
-    });
   if (r.coins)
     out.push({
       icon: "circle",
@@ -174,19 +142,14 @@ const rewardText = (r: DailyReward) =>
   parts(r)
     .map((p) => p.text)
     .join(" + ");
-/** What a claim paid, in one line. A crate that became coins says so and says how many. */
 function grantedText(g: Granted) {
-  const paid = [
+  return [
     g.coins ? `+${plural(g.coins, "coin", "coins")}` : "",
     g.rubies ? `+${plural(g.rubies, "ruby", "rubies")}` : "",
-    g.crate ? `+${g.crate.name}` : "",
     g.passXp ? `+${g.passXp} pass XP` : "",
   ]
     .filter(Boolean)
     .join(" · ");
-  return g.fallback
-    ? `${paid}. Slots full: the ${g.fallback.name} paid ${plural(g.fallback.coins, "coin", "coins")}.`
-    : paid;
 }
 
 function Button({
@@ -301,35 +264,6 @@ function Prize({
   );
 }
 
-/** With every crate slot full, say plainly what each crate reward pays instead. */
-function FullSlots({
-  today,
-  rewards,
-}: {
-  today: Today;
-  rewards: DailyReward[];
-}) {
-  if (today.slots.held < today.slots.max) return null;
-  const crates = new Map(
-    rewards.flatMap((r) => (r.crate ? [[r.crate.tier, r.crate] as const] : [])),
-  );
-  if (!crates.size) return null;
-  return (
-    <Text style={s.small}>
-      <Feather name="info" size={11} color="#90aabd" /> Slots full, crates pay
-      coins:{" "}
-      {[...crates.values()]
-        .map(
-          (c) =>
-            `${c.name.replace(/ crate$/i, "")} ${c.fallbackCoins.toLocaleString()}`,
-        )
-        .join(" · ")}
-      .
-    </Text>
-  );
-}
-
-/** A bar that grows to its value, so progress arrives instead of appearing. */
 function Bar({
   value,
   color,
@@ -461,7 +395,6 @@ export function StreakCalendar(props: DailyProps) {
           );
         })}
       </View>
-      <FullSlots today={today} rewards={rewards} />
       <Message error={error} note={note} />
     </View>
   );
@@ -532,444 +465,13 @@ export function FreeGift(props: DailyProps) {
   );
 }
 
-const face = (seg: WheelSegment, i: number) =>
-  seg.jackpot
-    ? "#f2c14e"
-    : seg.crate
-      ? "#0f5547"
-      : seg.rubies
-        ? "#5e1a28"
-        : i % 4 === 0
-          ? "#0d2c45"
-          : "#13405f";
-const ink = (seg: WheelSegment) =>
-  seg.jackpot ? C.ink : seg.crate ? C.teal : seg.rubies ? "#ffd7db" : C.gold;
-const glyph = (seg: WheelSegment): Icon =>
-  seg.jackpot
-    ? "star"
-    : seg.crate
-      ? "package"
-      : seg.rubies
-        ? "hexagon"
-        : "circle";
-const faceText = (seg: WheelSegment) =>
-  seg.crate
-    ? seg.crate.name.replace(/ crate$/i, "")
-    : seg.rubies
-      ? `${seg.rubies}`
-      : seg.coins.toLocaleString();
-
-/**
- * The wheel, drawn with plain views: each segment is a border-trick triangle with its apex at
- * the centre, rotated into place inside a round mask that trims the corners into an arc.
- */
-function Wheel({
-  size,
-  segments,
-  turn,
-  glow,
-  canSpin,
-  onSpin,
-}: {
-  size: number;
-  segments: WheelSegment[];
-  turn: Animated.Value;
-  glow: Animated.Value;
-  canSpin: boolean;
-  onSpin: () => void;
-}) {
-  const r = size / 2,
-    seg = 360 / segments.length,
-    // Half the base of a triangle as tall as the radius whose apex angle is one segment.
-    half = r * Math.tan(((seg / 2) * Math.PI) / 180),
-    rim = Math.max(8, Math.round(size * 0.045)),
-    ring = size + rim * 2,
-    hub = Math.round(size * 0.22),
-    font = Math.max(11, Math.round(size * 0.058)),
-    bulb = Math.max(4, Math.round(rim * 0.45));
-  const rotate = turn.interpolate({
-    inputRange: [0, 360],
-    outputRange: ["0deg", "360deg"],
-  });
-  return (
-    <View style={{ width: ring, height: ring + 12 }}>
-      <View
-        style={[
-          s.wheelShadow,
-          { marginTop: 12, width: ring, height: ring, borderRadius: ring / 2 },
-        ]}
-      >
-        <View
-          style={{
-            width: ring,
-            height: ring,
-            borderRadius: ring / 2,
-            overflow: "hidden",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <LinearGradient
-            pointerEvents="none"
-            colors={["#ffe3a8", "#c8913f", "#7a5420"]}
-            style={StyleSheet.absoluteFill}
-          />
-          {Array.from({ length: 16 }, (_, k) => (
-            <View
-              key={k}
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                { transform: [{ rotate: `${k * 22.5}deg` }] },
-              ]}
-            >
-              <Animated.View
-                style={{
-                  position: "absolute",
-                  top: (rim - bulb) / 2,
-                  left: ring / 2 - bulb / 2,
-                  width: bulb,
-                  height: bulb,
-                  borderRadius: bulb / 2,
-                  backgroundColor: "#fff6d8",
-                  opacity: glow.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: k % 2 ? [0.35, 1] : [1, 0.35],
-                  }),
-                }}
-              />
-            </View>
-          ))}
-          <Animated.View
-            style={{
-              width: size,
-              height: size,
-              borderRadius: r,
-              overflow: "hidden",
-              backgroundColor: "#061523",
-              transform: [{ rotate }],
-            }}
-          >
-            {segments.map((sg, i) => (
-              <View
-                key={i}
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  { transform: [{ rotate: `${i * seg}deg` }] },
-                ]}
-              >
-                <View
-                  style={{
-                    position: "absolute",
-                    left: r - half,
-                    top: 0,
-                    width: 0,
-                    height: 0,
-                    borderLeftWidth: half,
-                    borderRightWidth: half,
-                    borderTopWidth: r,
-                    borderLeftColor: "transparent",
-                    borderRightColor: "transparent",
-                    borderTopColor: face(sg, i),
-                  }}
-                />
-                <View
-                  style={{
-                    position: "absolute",
-                    top: size * 0.07,
-                    left: r - size * 0.16,
-                    width: size * 0.32,
-                    alignItems: "center",
-                    gap: 2,
-                  }}
-                >
-                  <Feather name={glyph(sg)} size={font + 2} color={ink(sg)} />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: ink(sg),
-                      fontSize: font,
-                      fontWeight: "900",
-                    }}
-                  >
-                    {faceText(sg)}
-                  </Text>
-                </View>
-              </View>
-            ))}
-            {segments.map((_, i) => (
-              <View
-                key={`edge-${i}`}
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  { transform: [{ rotate: `${i * seg + seg / 2}deg` }] },
-                ]}
-              >
-                <View
-                  style={{
-                    position: "absolute",
-                    left: r - 0.75,
-                    top: 0,
-                    width: 1.5,
-                    height: r,
-                    backgroundColor: "#ffe3a840",
-                  }}
-                />
-              </View>
-            ))}
-          </Animated.View>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel="Spin the wheel"
-            accessibilityState={{ disabled: !canSpin }}
-            disabled={!canSpin}
-            onPress={onSpin}
-            outer={{
-              position: "absolute",
-              left: (ring - hub) / 2,
-              top: (ring - hub) / 2,
-            }}
-            style={[
-              s.wheelHub,
-              { width: hub, height: hub, borderRadius: hub / 2 },
-            ]}
-          >
-            <LinearGradient
-              pointerEvents="none"
-              colors={["#ffe9b5", "#eac183", "#a8742f"]}
-              style={StyleSheet.absoluteFill}
-            />
-            <Text style={[s.hubText, { fontSize: Math.max(10, hub * 0.2) }]}>
-              SPIN
-            </Text>
-          </Press>
-        </View>
-      </View>
-      <View
-        pointerEvents="none"
-        style={{
-          position: "absolute",
-          top: 0,
-          left: ring / 2 - 14,
-          width: 28,
-          alignItems: "center",
-        }}
-      >
-        <View style={s.pin} />
-        <View style={s.pointer} />
-      </View>
-    </View>
-  );
-}
-
-/**
- * The daily wheel. The server rolls the prize first; the wheel then turns several times and
- * lands inside the segment it chose, and only then does the new balance show.
- */
-export function SpinWheel(props: DailyProps) {
-  const { today, busy, error, setError, run, apply, reload } = useBoard(props);
-  const win = useWindowDimensions();
-  const size = Math.round(
-    Math.max(170, Math.min(270, Math.min(win.width, win.height) - 172)),
-  );
-  const now = useNow(30000);
-  const turn = useRef(new Animated.Value(0)).current;
-  const glow = useRef(new Animated.Value(0)).current;
-  const angle = useRef(0);
-  const [spinning, setSpinning] = useState(false);
-  const [won, setWon] = useState<SpinResult | null>(null);
-  const seg = 360 / (today?.spin.segments.length || 8);
-
-  // A tick each time a segment edge passes the pointer. Throttled, so the fast opening turns
-  // read as a buzz rather than a queue of haptics.
-  useEffect(() => {
-    let notch: number | null = null,
-      at = 0;
-    const id = turn.addListener(({ value }) => {
-      const n = Math.floor((value + seg / 2) / seg);
-      if (notch === null) notch = n;
-      if (n === notch) return;
-      notch = n;
-      const t = Date.now();
-      if (t - at > 55) {
-        at = t;
-        tap();
-      }
-    });
-    return () => turn.removeListener(id);
-  }, [turn, seg]);
-
-  // The rim lights chase while the wheel turns.
-  useEffect(() => {
-    if (!spinning) {
-      glow.setValue(0);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(glow, {
-          toValue: 1,
-          duration: 140,
-          useNativeDriver: true,
-        }),
-        Animated.timing(glow, {
-          toValue: 0,
-          duration: 140,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [spinning, glow]);
-  // The video button shows only once a video is loaded; hooks first, before the loading return.
-  const video = useVideo(
-    today?.spin.ads && today.spin.adSpinsLeft ? { purpose: "spin" } : null,
-  );
-
-  if (!today) return <Loading error={error} />;
-  const { free, tokens, segments } = today.spin;
-  const spins = free + tokens;
-  const canSpin = spins > 0 && !spinning && !busy;
-
-  function spin() {
-    if (!canSpin) return;
-    setWon(null);
-    setError("");
-    setSpinning(true);
-    api<SpinResult>("/me/spin", "POST", {}).then(
-      (r) => {
-        // Several whole turns, then into the server's segment: off-centre, never on an edge.
-        const rest = angle.current % 360;
-        const target =
-          angle.current -
-          rest +
-          360 * 6 +
-          ((360 - r.index * seg) % 360) +
-          (Math.random() - 0.5) * seg * 0.6;
-        angle.current = target;
-        Animated.timing(turn, {
-          toValue: target,
-          duration: 4200,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start(() => {
-          // Paid on the server already; the balance moves when the wheel stops, not before.
-          apply(r);
-          setWon(r);
-          setSpinning(false);
-          celebrate();
-        });
-      },
-      (e) => {
-        setSpinning(false);
-        warn();
-        setError((e as Error).message);
-        reload().catch(() => {});
-      },
-    );
-  }
-  const watch = () =>
-    run(async () => {
-      setWon(null);
-      if ((await showRewardedVideo({ purpose: "spin" })) !== "granted") return;
-      await untilGranted(async () => (await reload()).spin.tokens > tokens);
-    });
-
-  return (
-    <View style={s.split}>
-      <Enter>
-        <Wheel
-          size={size}
-          segments={segments}
-          turn={turn}
-          glow={glow}
-          canSpin={canSpin}
-          onSpin={spin}
-        />
-      </Enter>
-      <Enter index={1} style={[s.card, s.grow, { justifyContent: "center" }]}>
-        <Text style={s.eyebrow}>DAILY SPIN</Text>
-        {/* Kept in place but unseen while the wheel turns: the disabled button says enough. */}
-        <Text style={[s.heading, spinning && { opacity: 0 }]}>
-          {free
-            ? "Your free spin is ready"
-            : tokens
-              ? `${tokens} earned spin${tokens === 1 ? "" : "s"} ready`
-              : "No spins left today"}
-        </Text>
-        {!spins && (
-          <Text style={s.copy}>
-            Next free spin in {left(Date.parse(today.resetsAt) - now)}.
-          </Text>
-        )}
-        <View style={s.actions}>
-          <Pulse active={canSpin}>
-            <Button
-              primary
-              icon="refresh-cw"
-              label={spins > 1 ? `Spin · ${spins}` : "Spin"}
-              disabled={!canSpin}
-              onPress={spin}
-            />
-          </Pulse>
-          {video && (
-            <Button
-              icon="play-circle"
-              label="Watch · free spin"
-              disabled={busy || spinning}
-              onPress={watch}
-            />
-          )}
-        </View>
-        {won && !spinning && (
-          <Enter
-            style={[s.result, won.prize.jackpot && { borderColor: C.gold }]}
-          >
-            <View
-              style={[
-                s.chip,
-                {
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  backgroundColor: `${ink(won.prize)}22`,
-                  borderColor: `${ink(won.prize)}66`,
-                },
-              ]}
-            >
-              <Feather
-                name={glyph(won.prize)}
-                size={20}
-                color={won.prize.jackpot ? C.gold : ink(won.prize)}
-              />
-            </View>
-            <View style={s.grow}>
-              <Text style={s.resultTitle}>
-                {won.prize.jackpot ? "Jackpot! " : "You won "}
-                {won.prize.label.replace(/ jackpot$/i, "")}
-              </Text>
-              {!!won.granted.fallback && (
-                <Text style={s.small}>{grantedText(won.granted)}</Text>
-              )}
-            </View>
-          </Enter>
-        )}
-        <FullSlots today={today} rewards={segments} />
-        <Message error={error} />
-      </Enter>
-    </View>
-  );
-}
-
-/** The Lucky Shot layout to scale: the cue ball on the head spot, the prize rings at the centre. */
 function LuckyTable({
   rings,
+  target,
   width,
 }: {
   rings: Today["lucky"]["rings"];
+  target: Today["lucky"]["target"];
   width: number;
 }) {
   const scale = width / (2 * H),
@@ -996,7 +498,7 @@ function LuckyTable({
               key={r.radius}
               active={i === 0}
               style={[
-                at(LUCKY.x, LUCKY.z, 2 * r.radius * scale),
+                at(target.x, target.z, 2 * r.radius * scale),
                 {
                   borderWidth: 1,
                   borderColor: "#fff3cfd9",
@@ -1031,44 +533,30 @@ function LuckyTable({
   );
 }
 
-/**
- * The Lucky Shot: one free shot a day at a fixed layout, more for videos. The prize is the ring
- * the cue ball stops in, judged by the server's replay of the shot; this screen shows the rings,
- * what each pays and what is left today. `onShoot` opens the table.
- */
-export function LuckyShot(props: DailyProps & { onShoot?: () => void }) {
-  const { today, busy, error, run, reload } = useBoard(props);
+export function LuckyShot(
+  props: DailyProps & { onShoot?: (day: string) => void },
+) {
+  const { today, busy, error } = useBoard(props);
   const win = useWindowDimensions();
   const width = Math.round(
     Math.max(220, Math.min(340, Math.max(win.width, win.height) * 0.36)),
   );
   const now = useNow(30000);
-  const video = useVideo(
-    today?.lucky.ads && today.lucky.adShotsLeft ? { purpose: "lucky" } : null,
-  );
   if (!today) return <Loading error={error} />;
-  const { free, tokens, rings } = today.lucky;
-  const shots = free + tokens;
-  const watch = () =>
-    run(async () => {
-      if ((await showRewardedVideo({ purpose: "lucky" })) !== "granted") return;
-      await untilGranted(async () => (await reload()).lucky.tokens > tokens);
-    });
+  const { free, rings, target } = today.lucky;
   return (
     <View style={s.split}>
       <Enter>
-        <LuckyTable rings={rings} width={width} />
+        <LuckyTable rings={rings} target={target} width={width} />
       </Enter>
       <Enter index={1} style={[s.card, s.grow, { gap: 8 }]}>
-        <Text style={s.eyebrow}>LUCKY SHOT</Text>
+        <Text style={s.eyebrow}>DAILY AIM</Text>
         <Text style={s.heading}>
-          {free
-            ? "Your free shot is ready"
-            : tokens
-              ? `${tokens} shot${tokens === 1 ? "" : "s"} ready`
-              : "No shots left today"}
+          {free ? "Today’s target" : "Attempt complete"}
         </Text>
-        <Text style={s.copy}>Stop the cue ball in the rings.</Text>
+        <Text style={s.copy}>
+          Stop the cue ball inside the rings. The target moves each day.
+        </Text>
         <View style={{ gap: 4 }}>
           {rings.map((r, i) => (
             <View key={r.radius} style={s.ringRow}>
@@ -1086,30 +574,21 @@ export function LuckyShot(props: DailyProps & { onShoot?: () => void }) {
           ))}
         </View>
         <View style={s.actions}>
-          <Pulse active={shots > 0 && !busy}>
+          <Pulse active={free > 0 && !busy}>
             <Button
               primary
               icon="target"
               label="Take the shot"
-              disabled={!shots || busy}
-              onPress={() => props.onShoot?.()}
+              disabled={!free || busy}
+              onPress={() => props.onShoot?.(today.date)}
             />
           </Pulse>
-          {video && (
-            <Button
-              icon="play-circle"
-              label="Watch · another shot"
-              disabled={busy}
-              onPress={watch}
-            />
-          )}
         </View>
-        {!shots && (
+        {!free && (
           <Text style={s.small}>
             A fresh free shot in {left(Date.parse(today.resetsAt) - now)}.
           </Text>
         )}
-        <FullSlots today={today} rewards={rings} />
         <Message error={error} />
       </Enter>
     </View>
@@ -1117,32 +596,30 @@ export function LuckyShot(props: DailyProps & { onShoot?: () => void }) {
 }
 
 /**
- * The Lucky Shot's verdict over the table, once the ball has stopped: the server's ring, what it
+ * The Daily Aim's verdict over the table, once the ball has stopped: the server's ring, what it
  * paid, and how far from the centre the replay left the cue ball.
  */
 export function LuckyCard({
   result,
   error,
-  onAgain,
   onBack,
 }: {
   result: LuckyResult | null;
   error: string;
-  onAgain: () => void;
   onBack: () => void;
 }) {
   useEffect(() => {
     if (result?.prize) celebrate();
   }, [result]);
-  const shots = result
-    ? result.today.lucky.free + result.today.lucky.tokens
-    : 0;
   const ring = result?.ring ?? -1;
   const color = ring >= 0 ? luckyColors[ring] : C.dim;
   const cm = result
     ? Math.round(
         100 *
-          Math.hypot(result.landing.x - LUCKY.x, result.landing.z - LUCKY.z),
+          Math.hypot(
+            result.landing.x - result.target.x,
+            result.landing.z - result.target.z,
+          ),
       )
     : 0;
   return (
@@ -1184,7 +661,7 @@ export function LuckyCard({
           ) : (
             <ActivityIndicator color={C.gold} style={{ margin: 14 }} />
           )}
-          <Text style={s.eyebrow}>LUCKY SHOT</Text>
+          <Text style={s.eyebrow}>DAILY AIM</Text>
           <Text style={s.heading}>
             {!result
               ? error
@@ -1211,16 +688,8 @@ export function LuckyCard({
           </Text>
           {(!!result || !!error) && (
             <View style={[s.actions, { justifyContent: "center" }]}>
-              {shots > 0 && (
-                <Button
-                  primary
-                  icon="target"
-                  label={`Shoot again · ${shots} left`}
-                  onPress={onAgain}
-                />
-              )}
               <Button
-                primary={!shots}
+                primary
                 icon="chevron-left"
                 label="Back to daily rewards"
                 onPress={onBack}
@@ -1239,8 +708,6 @@ const MISSION_ICON: Record<string, Icon> = {
   win3: "award",
   daily: "sun",
   drills2: "crosshair",
-  crate1: "package",
-  spin1: "disc",
   online1: "globe",
 };
 
@@ -1358,10 +825,6 @@ export function Missions(props: DailyProps) {
             onClaim={() => claim(`/me/missions/${m.id}/claim`, m.label)}
           />
         ))}
-        <FullSlots
-          today={today}
-          rewards={[...list.map((m) => m.reward), bonus.reward]}
-        />
         <Message error={error} note={note} />
       </View>
       <Enter index={3} style={[s.card, s.bonus]}>
@@ -1427,7 +890,7 @@ function PassCell({
     <Pulse active={state === "ready"}>
       <Press
         accessibilityRole="button"
-        accessibilityLabel={`${premium ? "Premium" : "Free"}: ${rewardText(reward)}${reward.crate ? `, or ${reward.crate.fallbackCoins} coins if your crate slots are full` : ""}, ${state}`}
+        accessibilityLabel={rewardText(reward)}
         disabled={!onPress}
         onPress={onPress}
         style={[
@@ -1534,11 +997,7 @@ export function PassTrack({
                 p.tier >= last
                   ? "Every tier reached"
                   : `${into} / ${p.xpPerTier} XP to tier ${p.tier + 1}`
-              } · Season ends in ${left(Date.parse(p.endsAt) - now)}${
-                today.slots.held >= today.slots.max
-                  ? " · Slots full: crate tiers pay coins"
-                  : ""
-              }`}
+              } · Season ends in ${left(Date.parse(p.endsAt) - now)}`}
           </Text>
         </View>
         {p.premium ? (
@@ -1631,11 +1090,10 @@ export function PassTrack({
   );
 }
 
-export type DailyTab = "daily" | "spin" | "lucky" | "missions" | "pass";
+export type DailyTab = "daily" | "lucky" | "missions" | "pass";
 const TABS: { id: DailyTab; label: string; icon: Icon }[] = [
   { id: "daily", label: "Daily", icon: "calendar" },
-  { id: "spin", label: "Spin", icon: "disc" },
-  { id: "lucky", label: "Lucky Shot", icon: "target" },
+  { id: "lucky", label: "Daily Aim", icon: "target" },
   { id: "missions", label: "Missions", icon: "check-square" },
   { id: "pass", label: "Pass", icon: "award" },
 ];
@@ -1645,8 +1103,7 @@ export function readyToCollect(t: Today, now = Date.now()) {
   return {
     daily: !t.streak.claimedToday,
     gift: !t.gift.readyAt || Date.parse(t.gift.readyAt) <= now,
-    spin: t.spin.free + t.spin.tokens > 0,
-    lucky: t.lucky.free + t.lucky.tokens > 0,
+    lucky: t.lucky.free > 0,
     missions:
       t.missions.list.some((m) => !m.claimed && m.progress >= m.goal) ||
       (t.missions.bonus.ready && !t.missions.bonus.claimed),
@@ -1660,8 +1117,7 @@ export function readyToCollect(t: Today, now = Date.now()) {
 }
 
 /**
- * Daily streak, wheel, Lucky Shot, missions and pass behind five tabs, with the free gift always
- * in reach.
+ * Shared board for daily rewards, missions and the pass.
  * It fills its parent and draws no backdrop: place it as a club page, or inside a full-screen
  * `Modal` (with `supportedOrientations={["landscape"]}`) over the club art.
  */
@@ -1678,8 +1134,8 @@ export function DailyHub({
   onClose: () => void;
   /** Opens billing for the premium pass; the server reads ownership, so just reopen after. */
   onBuyPremium?: () => void;
-  /** Opens the Lucky Shot table. */
-  onLucky?: () => void;
+  /** Opens the Daily Aim table. */
+  onLucky?: (day: string) => void;
   initialTab?: DailyTab;
 }) {
   const [tab, setTab] = useState<DailyTab>(initialTab);
@@ -1687,12 +1143,35 @@ export function DailyHub({
   const [error, setError] = useState("");
   const [width, setWidth] = useState(760);
   const narrow = width < 700;
+  const request = useRef(0);
   const load = () => {
+    const id = ++request.current;
     setError("");
-    api<Today>("/me/today").then(setToday, (e) => setError(e.message));
+    api<Today>("/me/today").then(
+      (t) => {
+        if (id === request.current)
+          setToday((current) =>
+            current && t.date <= current.date ? current : t,
+          );
+      },
+      (e) => {
+        if (id === request.current) {
+          setToday(null);
+          setError(e.message);
+        }
+      },
+    );
   };
   useEffect(load, []);
-  const shared = { today, onToday: setToday, onPlayer };
+  useDeadline(today ? Date.parse(today.resetsAt) : NaN, load);
+  // A claim sent just before midnight can return after the new board loads.
+  const shared = {
+    today,
+    onToday: (t: Today) => {
+      setToday((current) => (current && t.date >= current.date ? t : current));
+    },
+    onPlayer,
+  };
   const ready = today && readyToCollect(today);
   return (
     <View style={s.hub} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
@@ -1738,8 +1217,6 @@ export function DailyHub({
           <PageFade token={tab}>
             {tab === "daily" ? (
               <StreakCalendar {...shared} />
-            ) : tab === "spin" ? (
-              <SpinWheel {...shared} />
             ) : tab === "lucky" ? (
               <LuckyShot {...shared} onShoot={onLucky} />
             ) : tab === "missions" ? (
@@ -1903,40 +1380,6 @@ const s = StyleSheet.create({
   },
   giftTitle: { color: C.text, fontSize: 12, fontWeight: "800" },
   giftSub: { color: "#90aabd", fontSize: 10, fontWeight: "700" },
-  wheelShadow: {
-    shadowColor: "#000",
-    shadowOpacity: 0.55,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 10,
-  },
-  wheelHub: {
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    borderWidth: 2,
-    borderColor: "#fff1cc",
-  },
-  hubText: { color: C.ink, fontWeight: "900", letterSpacing: 1 },
-  pin: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: "#fff1cc",
-    borderWidth: 2,
-    borderColor: C.gold,
-  },
-  pointer: {
-    marginTop: -3,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 11,
-    borderRightWidth: 11,
-    borderTopWidth: 22,
-    borderLeftColor: "transparent",
-    borderRightColor: "transparent",
-    borderTopColor: C.gold,
-  },
   result: {
     flexDirection: "row",
     alignItems: "center",

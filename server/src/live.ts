@@ -9,7 +9,6 @@ import { Session, perform, type Action } from "../../mobile/src/game/session";
 import { localWinner } from "../../mobile/src/game/localMatch";
 import { cueById } from "../../mobile/src/game/cues";
 import { venues, venueLock, levelOf } from "./catalog";
-import { crateAwardStage, publicCrate } from "./rewards";
 import {
   ensureHouse,
   pickHouse,
@@ -141,7 +140,6 @@ type Seat = {
 type Match = {
   id: string;
   venueId: string;
-  entry: number;
   seats: [Seat, Seat];
   s: Session;
   seq: number;
@@ -223,11 +221,11 @@ export function installLive(
   deps: {
     authenticate: (token: string) => Promise<any | null>;
     publicUser: (u: any) => any;
-    /** Once per player per settled match; `pot` is what this player won, 0 for the loser. */
+    /** Notify progression once for each completed match. */
     onResult?: (
       playerId: string,
       won: boolean,
-      match: { pot: number; private: boolean },
+      match: { private: boolean },
     ) => void;
   },
 ) {
@@ -255,28 +253,6 @@ export function installLive(
     cpuAt = now;
     cpuUsed = process.cpuUsage();
   }, 5_000).unref();
-  // The restart refund below looks up active tables; partial, so only those are indexed.
-  void records
-    .createIndex(
-      { status: 1 },
-      { partialFilterExpression: { status: "active" } },
-    )
-    .catch(() => {});
-
-  // A restart loses the tables in memory. Nobody should lose an entry fee to a deploy.
-  void (async () => {
-    for await (const r of records.find({ status: "active" })) {
-      await users.updateMany(
-        { _id: { $in: r.players } },
-        { $inc: { coins: r.entry } },
-      );
-      await records.updateOne(
-        { _id: r._id },
-        { $set: { status: "void", endedAt: new Date() } },
-      );
-    }
-  })().catch(() => {});
-
   const send = (conn: Conn | null | undefined, m: any) => {
     if (conn && conn.ws.readyState === WebSocket.OPEN)
       conn.ws.send(JSON.stringify(m));
@@ -319,10 +295,6 @@ export function installLive(
     if (!u || u.suspended) return { error: "Please sign in again." };
     const lock = venueLock(u, venue);
     if (lock) return { error: lock };
-    if ((u.coins || 0) < venue.entry)
-      return {
-        error: `This table costs ${venue.entry.toLocaleString("en-US")} coins.`,
-      };
     conn.profile = profileOf(u);
     conn.cue = u.selectedCue || "club";
     conn.form = u.form || [];
@@ -466,41 +438,23 @@ export function installLive(
     isPrivate: boolean,
   ) {
     const venue = venues.find((v) => v.id === venueId)!;
-    // Every way to a table (search, house, room, rematch) comes through here, before any charge.
     let tables = 0;
     for (const x of matches.values()) if (!x.ended) tables++;
     if (tables >= TABLES || cpuShare > CPU_BUSY) {
       for (const x of [a, b]) send(x.conn, { t: "error", message: FULL });
       return;
     }
-    const charged: Seat[] = [];
-    for (const c of [a, b]) {
-      const u = await users.findOneAndUpdate(
-        {
-          _id: c.profile.id,
-          coins: { $gte: venue.entry },
-          suspended: { $ne: true },
-        },
-        { $inc: { coins: -venue.entry } },
-        { returnDocument: "after" },
-      );
-      if (!u) {
-        if (charged.length)
-          await users.updateMany(
-            { _id: { $in: charged.map((x) => x.profile.id) } },
-            { $inc: { coins: venue.entry } },
-          );
-        for (const x of [a, b])
-          send(x.conn, {
-            t: "error",
-            message:
-              x === c
-                ? `This table costs ${venue.entry.toLocaleString("en-US")} coins.`
-                : "Your opponent could not cover the entry. Nothing was charged.",
-          });
-        return;
-      }
-      charged.push(c);
+    const available = await users.countDocuments({
+      _id: { $in: [a.profile.id, b.profile.id] },
+      suspended: { $ne: true },
+    });
+    if (available !== 2) {
+      for (const seat of [a, b])
+        send(seat.conn, {
+          t: "error",
+          message: "A player is unavailable. Please try again.",
+        });
+      return;
     }
     // The breaker is drawn at random; seat 0 always breaks.
     const [first, second] = randomInt(2) ? [b, a] : [a, b];
@@ -517,7 +471,6 @@ export function installLive(
     const m: Match = {
       id: randomUUID(),
       venueId,
-      entry: venue.entry,
       seats: [{ ...first }, { ...second }],
       s,
       seq: 0,
@@ -539,7 +492,6 @@ export function installLive(
     await records.insertOne({
       _id: m.id,
       venueId,
-      entry: venue.entry,
       players: m.seats.map((x) => x.profile.id),
       private: isPrivate,
       house: m.seats.some((x) => !!x.house),
@@ -556,11 +508,11 @@ export function installLive(
     const venue = venues.find((v) => v.id === m.venueId)!;
     return {
       t: "match",
+      // Old match intros format this number unconditionally.
+      pot: 0,
       id: m.id,
       seat,
       venue,
-      entry: m.entry,
-      pot: m.entry * 2,
       private: m.private,
       cues: m.seats.map((x) => x.cue),
       opponent: m.seats[1 - seat].profile,
@@ -644,10 +596,7 @@ export function installLive(
     return null;
   }
 
-  /**
-   * Settle a match exactly once. A winner takes both entries and seals a crate in the same
-   * atomic write as the result; a match nobody can finish refunds both players.
-   */
+  /** Record the result once, including XP and league progress. */
   async function end(
     m: Match,
     winner: number | null,
@@ -658,17 +607,13 @@ export function installLive(
     m.ended = true;
     clearTimeout(m.timer);
     m.away.forEach((t) => clearTimeout(t));
-    const pot = m.entry * 2;
     const results: any[] = [null, null];
     if (winner === null) {
       for (const seat of m.seats)
-        results[m.seats.indexOf(seat)] = await users.findOneAndUpdate(
-          { _id: seat.profile.id },
-          { $inc: { coins: m.entry } },
-          { returnDocument: "after" },
-        );
+        results[m.seats.indexOf(seat)] = await users.findOne({
+          _id: seat.profile.id,
+        });
     } else {
-      const award = crateAwardStage();
       const inc = (field: string, by: number) => ({
         $add: [{ $ifNull: [field, 0] }, by],
       });
@@ -687,7 +632,6 @@ export function installLive(
         [
           {
             $set: {
-              coins: inc("$coins", pot),
               xp: inc("$xp", ONLINE_XP.win),
               trophies: inc("$trophies", TROPHIES.win),
               "stats.onlineMatches": inc("$stats.onlineMatches", 1),
@@ -698,13 +642,10 @@ export function installLive(
               ...(reason === "rack" && m.seats[loser].house
                 ? { "stats.refereedWins": inc("$stats.refereedWins", 1) }
                 : {}),
-              "stats.coinsWon": inc("$stats.coinsWon", pot),
-              // The house keeps its record but has no use for crates, form or a piggy bank.
               ...(m.seats[winner].house
                 ? {}
                 : {
                     piggy: piggyDeposit(true),
-                    ...award.fields,
                     ...form(true),
                     // A public win counts toward opening the next table; a friend's room does not.
                     ...(m.private
@@ -740,17 +681,9 @@ export function installLive(
         ],
         { returnDocument: "after" },
       );
-      const crate = m.seats[winner].house
-        ? null
-        : (results[winner]?.crates || []).find(
-            (c: any) => c.id === award.crate.id,
-          );
-      results[winner] = { doc: results[winner], crate };
-      results[loser] = { doc: results[loser] };
       m.seats.forEach((seat, i) => {
         if (!seat.house)
           deps.onResult?.(seat.profile.id, i === winner, {
-            pot: i === winner ? pot : 0,
             private: m.private,
           });
       });
@@ -768,19 +701,15 @@ export function installLive(
       },
     );
     m.seats.forEach((seat, i) => {
-      const r = results[i];
-      const doc = r?.doc ?? r;
+      const doc = results[i];
       byPlayer.delete(seat.profile.id);
       send(seat.conn, {
         t: "end",
         winner,
         reason,
-        pot: winner === i ? pot : 0,
-        refunded: winner === null ? m.entry : 0,
         trophies:
           winner === null ? 0 : winner === i ? TROPHIES.win : -TROPHIES.loss,
         xp: winner === null ? 0 : winner === i ? ONLINE_XP.win : ONLINE_XP.loss,
-        crate: r?.crate ? publicCrate(r.crate) : null,
         player: doc ? deps.publicUser(doc) : null,
         // The phones are still animating the final shot; the result card waits for it.
         revealMs: delayMs,
@@ -813,7 +742,6 @@ export function installLive(
     });
     m.away[seatIndex] = setTimeout(() => {
       const other = m.seats[1 - seatIndex];
-      // Both gone: nobody won, so nobody pays. The house is never gone.
       void end(
         m,
         other.conn || other.house ? 1 - seatIndex : null,

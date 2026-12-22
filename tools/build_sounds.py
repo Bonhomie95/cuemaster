@@ -59,7 +59,11 @@ def place(total, pieces):
 
 
 def write(name, sig, peak=0.9):
+    if name not in {"ball","cue","pocket","rail"}:
+        sig = np.convolve(sig, np.array([.12,.21,.34,.21,.12]), mode="same")
+        peak *= .82
     sig = sig / (np.abs(sig).max() or 1) * peak
+    sig[:12] *= np.linspace(0, 1, 12)
     fade = min(len(sig), int(RATE * 0.004))
     sig[-fade:] *= np.linspace(1, 0, fade)
     data = (np.clip(sig, -1, 1) * 32767).astype("<i2")
@@ -73,22 +77,29 @@ def write(name, sig, peak=0.9):
 
 os.makedirs(OUT, exist_ok=True)
 
-# ---- the table -------------------------------------------------------------------------------
-# Two phenolic balls: a hard click with bright, very short ringing.
-write("ball", modes([3480, 4870, 6810, 9150], [9, 6, 4, 2.5], [1, 0.6, 0.38, 0.22], 0.07)
-      + 0.5 * noise(0.07, 0.5), 0.85)
-# Leather tip on the cue ball: a duller "tock" with a woody body.
-write("cue", modes([1150, 2310, 3720], [14, 9, 5], [1, 0.5, 0.25], 0.09)
-      + 0.9 * modes([185], [22], [1], 0.09) + 0.35 * noise(0.09, 1.2), 0.85)
-# Rubber cushion: a padded thump.
-write("rail", modes([142, 305], [34, 18], [1, 0.45], 0.13) + 0.5 * noise(0.13, 28, colour=0.92), 0.8)
-# Pocket: the drop, two rattles against the jaws, then the roll down the return.
-write("pocket", place(0.42, [
-    (0.0, modes([96, 210], [60, 30], [1, 0.4], 0.3)),
-    (0.022, 0.35 * modes([2400, 3150], [6, 4], [1, 0.6], 0.03)),
-    (0.058, 0.22 * modes([2650, 3500], [5, 3], [1, 0.5], 0.03)),
-    (0.08, 0.32 * noise(0.34, 110, colour=0.97)),
-]), 0.8)
+# First reflections from the slate, rail and small room. Dull the late returns.
+def room(dry):
+    soft = np.convolve(dry, np.hanning(13) / 6, mode="same")
+    return place(len(dry) / RATE + .083, [
+        (0, dry), (.006, dry * .15), (.014, soft * .24), (.023, dry * .063),
+        (.032, soft * .14), (.047, soft * .074), (.072, soft * .04)
+    ])
+
+write("ball", room(modes([880, 2360, 3460, 4970, 6940], [15, 10, 7, 5, 3],
+    [.22, .42, 1, .55, .24], .092) + .31 * noise(.092, .75, .25)), .81)
+write("cue", room(modes([204, 459, 1070, 2190, 3750], [32, 23, 15, 9, 5],
+    [.7, .35, 1, .45, .2], .157) + .48 * noise(.157, 2.7, .55)), .88)
+write("rail", room(modes([128, 292, 616, 1170], [43, 27, 16, 7],
+    [1, .61, .26, .14], .185) + .46 * noise(.185, 21, .93)), .78)
+# Leather lip, liner impact, a second lower bounce and a short rolling tail.
+write("pocket", room(place(.56, [
+    (0, .48 * modes([550, 1640, 2840], [14, 8, 5], [1, .46, .24], .082)),
+    (.028, .37 * noise(.15, 35, .9)),
+    (.119, modes([123, 285, 480], [63, 36, 19], [1, .74, .32], .33)),
+    (.122, .45 * noise(.21, 51, .94)),
+    (.211, .54 * modes([180, 420, 1350], [31, 19, 7], [1, .44, .29], .15)),
+    (.268, .39 * noise(.29, 112, .972)),
+])), .84)
 # The shot clock's last seconds: a dry wooden tick.
 write("countdown", modes([1600, 3300], [12, 6], [1, 0.4], 0.06) + 0.2 * noise(0.06, 0.8), 0.7)
 
@@ -156,7 +167,7 @@ while at < 1.2:
     at += gap
     gap = max(0.032, gap * 0.96)
 write("drumroll", place(1.55, roll + [(1.22, kick(0.33)), (1.22, 0.9 * snare(0.3, 90))]), 0.8)
-# A crate bursting open: an upward whoosh into a sparkle.
+# A short transition into the result card.
 x = t(0.45)
 sweep = np.sin(2 * np.pi * np.cumsum(300 + 2800 * (x / 0.45) ** 2) / RATE)
 write("whoosh", place(0.9, [

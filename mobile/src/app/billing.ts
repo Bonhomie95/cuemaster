@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import type { Purchase } from "expo-iap";
+import { listedProducts } from "./listedProducts";
 import { api, type Player } from "./api";
 
 /**
@@ -83,10 +84,10 @@ export async function loadStore(): Promise<{
   const listed = await iap
     .fetchProducts({ skus: info.products.map((p) => p.id), type: "in-app" })
     .catch(() => null);
-  const prices = new Map((listed || []).map((p) => [p.id, p.displayPrice]));
+  const products = listedProducts(info.products, listed ?? []);
   return {
-    available: true,
-    products: info.products.map((p) => ({ ...p, price: prices.get(p.id) })),
+    available: products.length > 0,
+    products,
     piggy: info.piggy,
   };
 }

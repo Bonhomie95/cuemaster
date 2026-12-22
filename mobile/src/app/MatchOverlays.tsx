@@ -47,13 +47,13 @@ export function VsIntro({
   me,
   them,
   title,
-  stake,
+  formatLabel,
 }: {
   until: number;
   me: Seat;
   them: Seat;
   title: string;
-  stake: string;
+  formatLabel: string;
 }) {
   const [visible, setVisible] = useState(Date.now() < until);
   const enter = useRef(new Animated.Value(0)).current;
@@ -127,7 +127,7 @@ export function VsIntro({
           <SeatCard seat={them} accent="#ff8a5c" />
         </Animated.View>
       </View>
-      <Text style={s.vsStake}>{stake}</Text>
+      <Text style={s.vsFormat}>{formatLabel}</Text>
     </Animated.View>
   );
 }
@@ -233,14 +233,11 @@ export type ResultView = {
   kicker?: string;
   title: string;
   note?: string;
-  pot: number;
   xp: number;
   trophies?: number;
-  refunded?: number;
-  crate: { name: string; tier: string } | null;
 };
 /**
- * The end of a rack: what was won, in the order it matters (coins, crate, progress), and the
+ * Rack results and progression.
  * one obvious next step. A win gets confetti and a success haptic; a loss gets a quiet card.
  */
 export function ResultCard({
@@ -333,53 +330,7 @@ export function ResultCard({
     );
   };
   const accent = result.won ? "#ffd05b" : result.draw ? "#9fc0d6" : "#7f96a8";
-  // The prizes are dealt one by one once the card has landed; the crate drops in.
   const rewards: { key: string; drop?: boolean; node: React.ReactNode }[] = [];
-  if (result.pot > 0)
-    rewards.push({
-      key: "coins",
-      node: (
-        <Reward
-          icon={<Image source={icons.coin} style={s.rewardImage} />}
-          value={<CountUp value={result.pot} style={s.rewardValue} />}
-          label="COINS"
-        />
-      ),
-    });
-  if (result.refunded)
-    rewards.push({
-      key: "refund",
-      node: (
-        <Reward
-          icon={<Feather name="rotate-ccw" size={18} color="#9fc0d6" />}
-          value={<Text style={s.rewardValue}>{result.refunded}</Text>}
-          label="REFUNDED"
-        />
-      ),
-    });
-  if (result.crate)
-    rewards.push({
-      key: "crate",
-      drop: true,
-      node: (
-        <Reward
-          icon={
-            <Pulse>
-              <Image
-                source={icons.crate[result.crate.tier]}
-                style={s.rewardImage}
-              />
-            </Pulse>
-          }
-          value={
-            <Text style={[s.rewardValue, { fontSize: 14 }]}>
-              {result.crate.name}
-            </Text>
-          }
-          label="SEALED"
-        />
-      ),
-    });
   if (result.xp > 0)
     rewards.push({
       key: "xp",
@@ -831,7 +782,7 @@ const s = StyleSheet.create({
     textShadowColor: "#ffd05b",
     textShadowRadius: 18,
   },
-  vsStake: {
+  vsFormat: {
     color: "#24dbb3",
     fontSize: 13,
     fontWeight: "800",
@@ -1009,7 +960,7 @@ const s = StyleSheet.create({
 });
 
 const STEPS: { text: string; at: "centre" | "left" | "right" }[] = [
-  { text: "Drag on the cloth to aim.", at: "centre" },
+  { text: "Drag the cue to aim, or tap the cloth.", at: "centre" },
   { text: "Pull the power bar down, let go to shoot.", at: "left" },
   {
     text: "Tap SPIN for draw, follow or side. Drag AIM to fine-tune.",

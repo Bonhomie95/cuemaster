@@ -14,7 +14,6 @@ export type Player = {
   coins: number;
   rubies?: number;
   trophies?: number;
-  crates?: number;
   ownedCues?: string[];
   selectedCue?: string;
   completed: string[];
@@ -42,7 +41,6 @@ export type Player = {
     localLosses?: number;
     worstStreak?: number;
     coinsWon?: number;
-    cratesOpened?: number;
     onlineMatches?: number;
     onlineWins?: number;
     onlineLosses?: number;
@@ -56,7 +54,6 @@ export type Venue = {
   /** Refereed wins needed at the table before this one. */
   wins?: number;
   skin: number;
-  entry: number;
   mood: string;
   /** The table's tier in RULES; absent from servers before tiers (Classic). */
   rules?: number;
@@ -83,7 +80,12 @@ export type Tournament = {
   subtitle: string;
   description: string;
   level: number;
-  entry: number;
+  locked?: boolean;
+  maxPlayers?: number;
+  registered?: number;
+  startsAt?: string;
+  endsAt?: string;
+  placements?: { position: number; amount: number; rubies: number }[];
   reward: number;
   currency: string;
   prize: string;
@@ -101,19 +103,13 @@ export type LeaderReplay = {
   name: string;
   shots: { angle: number; power: number; side: number; top: number }[];
 };
-/** A daily reward. A crate is named by type only; what it holds is rolled when it opens. */
 export type DailyReward = {
   coins: number;
   rubies: number;
-  /** `fallbackCoins` is paid instead when every crate slot is full. */
-  crate: { tier: string; name: string; fallbackCoins: number } | null;
 };
-/** What a claim actually paid. `fallback` is a crate that became coins because the slots were full. */
 export type Granted = {
   coins: number;
   rubies: number;
-  crate: { tier: string; name: string } | null;
-  fallback: { tier: string; name: string; coins: number } | null;
   passXp: number;
 };
 export type DailyMission = {
@@ -125,28 +121,17 @@ export type DailyMission = {
   passXp: number;
   claimed: boolean;
 };
-export type WheelSegment = DailyReward & { label: string; jackpot: boolean };
 /** `GET /me/today`: everything the daily screens draw, in one answer. */
 export type Today = {
   date: string;
   resetsAt: string;
-  slots: { held: number; max: number };
   streak: { day: number; claimedToday: boolean; rewards: DailyReward[] };
   /** `readyAt` is null when the gift can be collected now. */
   gift: { coins: number; hours: number; readyAt: string | null };
-  spin: {
-    free: number;
-    tokens: number;
-    adSpinsLeft: number;
-    ads: boolean;
-    segments: WheelSegment[];
-  };
-  /** The Lucky Shot: rings innermost first, `radius` in metres on the table. */
+  /** Daily Aim rings innermost first, `radius` in metres on the table. */
   lucky: {
     free: number;
-    tokens: number;
-    adShotsLeft: number;
-    ads: boolean;
+    target: { x: number; z: number };
     rings: (DailyReward & { radius: number; label: string })[];
   };
   missions: {
@@ -176,9 +161,9 @@ export type Today = {
 };
 /** Every daily claim answers with the new balance and the whole board. */
 export type DailyClaim = { player: Player; today: Today; granted: Granted };
-export type SpinResult = DailyClaim & { index: number; prize: WheelSegment };
 /** `POST /me/lucky`: where the referee's replay left the cue ball, and what that ring paid. */
 export type LuckyResult = DailyClaim & {
+  target: { x: number; z: number };
   ring: number;
   landing: { x: number; z: number; pocketed: boolean };
   prize: (DailyReward & { label: string }) | null;
@@ -194,7 +179,7 @@ export type ProviderConfig = {
   google: boolean;
   googleWebClientId: string;
   apple: boolean;
-  cashPayouts: boolean;
+  competitionVersion?: number;
   onlineMatchmaking?: boolean;
   legal?: boolean;
   rubyStore?: boolean;
@@ -209,7 +194,6 @@ export type ProviderConfig = {
     terms: string;
     support: string;
     deleteAccount: string;
-    odds?: string;
   };
 };
 const host =
@@ -302,6 +286,7 @@ export async function api<T = any>(
       method,
       headers: {
         "Content-Type": "application/json",
+        "X-CueMaster-Competition": "2",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

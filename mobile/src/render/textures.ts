@@ -18,7 +18,7 @@ export const ballColors = [
   "#176a45",
   "#752329",
 ];
-/** Lucky Shot rings, innermost first: gold bullseye, silver for its crate, then teal and violet. */
+/** Daily Aim rings, from the gold bullseye to the outer violet band. */
 export const luckyColors = ["#ffd05b", "#dfe9f2", "#24dbb3", "#b98cff"];
 const cache = new Map<string, T.DataTexture>();
 const BALL_W = 512,
@@ -256,6 +256,9 @@ export function warmTextures() {
       job();
       await idle();
     }
-  })();
+  })().catch((error) => {
+    warming = null;
+    throw error;
+  });
   return warming;
 }

@@ -64,3 +64,51 @@ export function opening(p: Pocket, steps = 48): [number, number][] {
   }
   return out;
 }
+
+/** Visual time only. A captured ball has already left the collision solver. */
+export const DROP_SECONDS = 0.32;
+export function sinkPose(b: { x: number; z: number }, age: number) {
+  const t = Math.max(0, Math.min(1, age / DROP_SECONDS)),
+    fall = t * t;
+  let best = pockets[0];
+  const distance = (p: Pocket) => (b.x - p.x) ** 2 + (b.z - p.z) ** 2;
+  for (const p of pockets) if (distance(p) < distance(best)) best = p;
+  const [lx, lz] = lip(best),
+    glide = t * (2 - t);
+  return {
+    x: b.x + (lx + best.nx * R - b.x) * glide,
+    z: b.z + (lz + best.nz * R - b.z) * glide,
+    y: R * (1 - 2.2 * fall),
+    scale: 1 - 0.82 * fall,
+    opacity: 1 - fall,
+    roll: glide,
+    nx: best.nx,
+    nz: best.nz,
+  };
+}
+export class DropClock {
+  private ages = new Float32Array(16);
+  step(
+    balls: ReadonlyArray<{ id: number; pocketed: boolean }>,
+    dt: number,
+    snap: boolean,
+  ) {
+    for (const b of balls)
+      this.ages[b.id] = !b.pocketed
+        ? 0
+        : snap
+          ? 1
+          : Math.min(1, this.ages[b.id] + Math.min(0.05, Math.max(0, dt)));
+  }
+  age(id: number) {
+    return this.ages[id];
+  }
+}
+
+/** All mouths are available until there is a call. Then only that one is marked. */
+export function showPocket(
+  call: { index: number | null } | null,
+  index: number,
+) {
+  return !!call && (call.index === null || call.index === index);
+}

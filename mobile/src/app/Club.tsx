@@ -1,3 +1,5 @@
+import { eventState, nextEventChange } from "./tournament";
+import { useDeadline } from "./useDeadline";
 import AccountCenter from "./AccountCenter";
 import { warmTextures } from "../render/textures";
 import { TableHost } from "../render/TableHost";
@@ -7,13 +9,13 @@ import {
   showAdPrivacyOptions,
 } from "./ads";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Rewards from "./Rewards";
 import Welcome from "./Welcome";
 import InviteCard from "./Invite";
 import Shop from "./Shop";
 import MorePage from "./MorePage";
 import Leagues from "./Leagues";
 import HowToPlay from "./HowToPlay";
+import { setDirectCue } from "./cueControl";
 import { setSound } from "./sound";
 import { enableReminders } from "./notify";
 import { DailyHub, DailyTab, LuckyCard } from "./DailyRewards";
@@ -32,6 +34,7 @@ import * as Application from "expo-application";
 import { tooOld } from "./outdated";
 import MatchVenues, { VenueMode } from "./MatchVenues";
 import { localWinner, eightBallNote } from "../game/localMatch";
+import { dailyTarget } from "../physics/engine";
 import React, {
   useEffect,
   useRef,
@@ -75,6 +78,7 @@ import {
   Tournament,
   ProviderConfig,
   LuckyResult,
+  Today,
   flag,
   lockOf,
   coinsShort,
@@ -101,7 +105,7 @@ const ENTRY_MS = 1500;
 /** One line under the entry screen's spinner, drawn per launch like its background. */
 const TIPS = [
   "Win in one city to open the next.",
-  "The last table costs a billion coins. Win your way there.",
+  "Win your way from Lagos to Monaco.",
   "Your flag sits beside your name at every table.",
 ];
 const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
@@ -113,8 +117,6 @@ type Page =
   | "profile"
   | "matches"
   | "cues"
-  | "wallet"
-  | "rewards"
   | "leaderboard"
   | "blocked"
   | "shop"
@@ -125,6 +127,7 @@ type Page =
   | "invite"
   | "leagues";
 type Launch = {
+  day?: string;
   kind: "free" | "practice" | "event" | "local" | "daily" | "online" | "lucky";
   drill: string;
   ticket?: string;
@@ -174,6 +177,121 @@ function Action({
         {label}
       </Text>
     </Press>
+  );
+}
+function Performance({ player }: { player: Player }) {
+  const stats = player.stats;
+  const rows = [
+    {
+      name: "Online",
+      wins: stats.onlineWins || 0,
+      losses: stats.onlineLosses || 0,
+      color: "#42eac6",
+      icon: "globe",
+    },
+    {
+      name: "Computer",
+      wins: stats.cpuWins || 0,
+      losses: stats.cpuLosses || 0,
+      color: "#62baff",
+      icon: "cpu",
+    },
+    {
+      name: "Pass & play",
+      wins: stats.localWins || 0,
+      losses: stats.localLosses || 0,
+      color: "#d6a1ff",
+      icon: "users",
+    },
+  ] as const;
+  return (
+    <LinearGradient
+      colors={["#10384c", "#091f31"]}
+      style={{
+        borderRadius: 15,
+        padding: 14,
+        gap: 13,
+        borderColor: "#387088",
+        borderWidth: 1,
+      }}
+    >
+      <View style={u.between}>
+        <Text style={u.rewardText}>
+          <Feather name="award" color="#ffe196" size={16} />{" "}
+          {player.trophies || 0} trophies
+        </Text>
+        <Text style={{ color: "#ffce85", fontWeight: "700", fontSize: 12 }}>
+          Best streak {stats.bestStreak || 0}
+        </Text>
+      </View>
+      {rows.map((r) => {
+        const n = r.wins + r.losses,
+          rate = n ? Math.round((100 * r.wins) / n) : 0;
+        return (
+          <View
+            key={r.name}
+            accessible
+            accessibilityLabel={
+              r.name + ", " + r.wins + " wins, " + r.losses + " losses"
+            }
+            style={{ gap: 6 }}
+          >
+            <View
+              style={{ flexDirection: "row", gap: 7, alignItems: "center" }}
+            >
+              <Feather name={r.icon} size={14} color={r.color} />
+              <Text
+                style={{
+                  flex: 1,
+                  color: "#f5fbff",
+                  fontSize: 13,
+                  fontWeight: "700",
+                }}
+              >
+                {r.name}
+              </Text>
+              <Text style={{ color: "#cfdeec", fontSize: 12 }}>
+                {r.wins} W · {r.losses} L
+              </Text>
+              <Text
+                style={{
+                  color: r.color,
+                  fontSize: 14,
+                  fontWeight: "900",
+                  minWidth: 42,
+                  textAlign: "right",
+                }}
+              >
+                {n ? rate + "%" : "—"}
+              </Text>
+            </View>
+            <View
+              style={{
+                height: 6,
+                borderRadius: 4,
+                backgroundColor: "#04131f",
+                overflow: "hidden",
+              }}
+            >
+              <LinearGradient
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                colors={[r.color + "88", r.color]}
+                style={{
+                  height: 6,
+                  borderRadius: 4,
+                  width: (rate + "%") as any,
+                }}
+              />
+            </View>
+          </View>
+        );
+      })}
+      <Text style={{ color: "#b8d6e6", fontSize: 12 }}>
+        Current streak · {Math.max(0, stats.cpuStreak || 0)} wins against the
+        computer
+      </Text>
+    </LinearGradient>
   );
 }
 /**
@@ -293,7 +411,6 @@ function ClubBody() {
       google: false,
       apple: false,
       googleWebClientId: "",
-      cashPayouts: false,
     });
   // The free server can take up to a minute to wake. Past a few seconds the boot screen offers
   // the table, and the club is there when the player comes back.
@@ -326,8 +443,6 @@ function ClubBody() {
   const sells =
     Platform.OS === "web" ||
     !!(Platform.OS === "ios" ? config.billing?.ios : config.billing?.android);
-  const [rewardsFrom, setRewardsFrom] = useState<Page>("profile");
-  // The shop's back button returns to where it was opened from (the crates, for a ruby top-up).
   const [shopFrom, setShopFrom] = useState<Page>("home");
   const [shopTab, setShopTab] = useState<"offers" | "rubies" | "coins">(
     "offers",
@@ -348,9 +463,11 @@ function ClubBody() {
     [deleting, setDeleting] = useState(false),
     [adPrivacy, setAdPrivacy] = useState(false),
     [deleteText, setDeleteText] = useState("");
-  useEffect(() => {
-    if (page !== "shop") setShopFrom("home");
-  }, [page]);
+  const showShop = (tab: typeof shopTab) => {
+    if (page !== "shop") setShopFrom(page);
+    setShopTab(tab);
+    setPage("shop");
+  };
   // The pages behind this one, for Android's back button. Home is the root; going to the page
   // on top (by back or by a button) steps back rather than adding to the trail.
   const trail = useRef<Page[]>([]);
@@ -382,6 +499,10 @@ function ClubBody() {
     [country, setCountry] = useState(""),
     [avatar, setAvatar] = useState(0);
   const customAvatar = useCustomAvatar();
+  useSyncExternalStore(
+    session.subscribe,
+    () => Number(session.directCue) * 2 + Number(session.sound),
+  );
   const launchRef = useRef<Launch | null>(null),
     submitted = useRef(false),
     verifying = useRef<Launch | null>(null);
@@ -396,6 +517,10 @@ function ClubBody() {
         api<Catalog>("/catalog", "GET", undefined, 65000),
         api<ProviderConfig>("/config", "GET", undefined, 65000),
       ]);
+      if ((cfg.competitionVersion ?? 0) < 2)
+        throw new Error(
+          "The club server needs an update for free matches. Practice is available offline.",
+        );
       setCatalog(cat);
       setConfig(cfg);
       setInterstitialUnit(cfg.interstitial);
@@ -424,12 +549,14 @@ function ClubBody() {
       void SplashScreen.hideAsync().catch(() => {});
       // Bake the table textures while the player is still in the club, so a table opens at once.
       const warmStart = Date.now();
-      void warmTextures().then(() => {
-        if (__DEV__)
-          console.log(
-            `CueMaster textures warmed in ${Date.now() - warmStart} ms`,
-          );
-      });
+      void warmTextures()
+        .then(() => {
+          if (__DEV__)
+            console.log(
+              `CueMaster textures warmed in ${Date.now() - warmStart} ms`,
+            );
+        })
+        .catch(() => {});
     }
   };
   useEffect(() => {
@@ -552,7 +679,7 @@ function ClubBody() {
     [],
   );
   /**
-   * The Lucky Shot goes to the server the moment it is struck, so a prize can never be chosen
+   * The Daily Aim goes to the server the moment it is struck, so a prize can never be chosen
    * after watching where the ball went; the verdict card waits for the ball to stop.
    */
   const [lucky, setLucky] = useState<{
@@ -564,7 +691,7 @@ function ClubBody() {
   useEffect(
     () =>
       session.subscribe(() => {
-        // Only a live stroke on the Lucky Shot layout counts: never a pasted replay code (a known
+        // Only a live stroke on the Daily Aim layout counts: never a pasted replay code (a known
         // bullseye) or a rack opened from the table menu.
         if (
           launchRef.current?.kind !== "lucky" ||
@@ -576,14 +703,20 @@ function ClubBody() {
         if (!luckySent.current) {
           luckySent.current = true;
           setLucky({ result: null, error: "", settled: false });
+          const attempt = launchRef.current;
           api<LuckyResult>("/me/lucky", "POST", {
+            day: launchRef.current.day,
             shot: session.replayShots[0],
           }).then(
             (r) => {
               setPlayer(r.player);
-              setLucky((v) => v && { ...v, result: r });
+              if (launchRef.current === attempt)
+                setLucky((v) => v && { ...v, result: r });
             },
-            (e) => setLucky((v) => v && { ...v, error: e.message }),
+            (e) => {
+              if (launchRef.current === attempt)
+                setLucky((v) => v && { ...v, error: e.message });
+            },
           );
         }
         if (!session.running)
@@ -644,6 +777,7 @@ function ClubBody() {
     session.rules = l.rules || 0;
     session.botPlacement = l.placement || 0;
     session.reset(l.drill);
+    if (l.day) session.aimTarget = dailyTarget(l.day);
     if (l.kind === "local" && l.matchId) {
       // Every action goes to the phone's storage, so an open rack can be rebuilt after the app
       // is closed (see resumeLocal).
@@ -777,7 +911,7 @@ function ClubBody() {
     setSearch({ venue: null, kind: "join", code: invite });
     setInvite("");
   }, [invite, player, launch]);
-  /** What the table shows when a paid rack ends: filled in by the server's verdict. */
+  /** What the table shows when a competitive rack ends: filled in by the server's verdict. */
   const [result, setResult] = useState<MatchResult | null>(null);
   const [abandoned, setAbandoned] = useState<any>(null);
   // A found opponent opens the table straight away; the session is already seated by `online`.
@@ -797,10 +931,6 @@ function ClubBody() {
     };
     launchRef.current = l;
     setLaunch(l);
-    // The entry was charged as the match opened.
-    void api<Player>("/me")
-      .then(setPlayer)
-      .catch(() => {});
   }, [liveMatchId]);
   // The new balance and level wait for the result card: adopting them at once opened the
   // level-up dialog over the deciding shot and gave the result away.
@@ -859,24 +989,16 @@ function ClubBody() {
           : winner === 0
             ? "You win"
             : `${rival} wins`,
-        pot: r.pot || 0,
         xp: r.xp || 0,
-        crate: r.crate,
         note: !launch.opponent
-          ? "Pass & play is for fun: no pot, no crate."
+          ? "Pass & play"
           : unverified
-            ? "This rack pays nothing."
-            : winner === 0 && !r.crate
-              ? // No crate on a win: the four slots are full, or today's crates are spent.
-                (r.player.crates || 0) >= 4
-                ? "Crate slots full. Open one to make room."
-                : "No more crates today."
-              : winner === 0
-                ? ""
-                : eightBallNote(session.progress, rival) || "",
+            ? "Replay verification failed."
+            : winner === 0
+              ? ""
+              : eightBallNote(session.progress, rival) || "",
       });
     });
-  // A rack that ends is reported at once, so the result card shows the real pot and crate.
   useEffect(
     () =>
       session.subscribe(() => {
@@ -914,21 +1036,64 @@ function ClubBody() {
         ticket: result.ticket,
       });
     });
+  const eventRequest = useRef(0);
+  const [joinError, setJoinError] = useState("");
+  const [, refreshEventTime] = useState(0);
+  const eventTime = Date.now();
+  useDeadline(event ? nextEventChange([event], eventTime) : NaN, () =>
+    refreshEventTime((n) => n + 1),
+  );
+  const closeEvent = () => {
+    eventRequest.current++;
+    setEvent(null);
+  };
+  const availability = event
+    ? eventState(event, !!eventDetail?.entry, eventTime)
+    : "Closed";
   const viewEvent = (t: Tournament) => {
+    const request = ++eventRequest.current;
+    setJoinError("");
     setEvent(t);
     setEventDetail(null);
     setRules(false);
     void api(`/tournaments/${t.id}`)
-      .then(setEventDetail)
+      .then((detail) => {
+        if (request !== eventRequest.current) return;
+        setEventDetail(detail);
+        setEvent((current) => (current?.id === t.id ? detail.event : current));
+        setCatalog(
+          (current) =>
+            current && {
+              ...current,
+              tournaments: current.tournaments.map((e) =>
+                e.id === t.id ? detail.event : e,
+              ),
+            },
+        );
+      })
       // The popup covers the toast, so the board says it could not load instead of spinning.
-      .catch((e) => setEventDetail({ leaderboard: [], error: e.message }));
+      .catch((e) => {
+        if (request === eventRequest.current)
+          setEventDetail({ leaderboard: [], error: e.message });
+      });
   };
   const enterEvent = () =>
     work(async () => {
       if (!event) return;
-      await api(`/tournaments/${event.id}/enter`, "POST", {
-        acceptRules: rules,
-      });
+      const request = eventRequest.current;
+      setJoinError("");
+      try {
+        await api("/tournaments/" + event.id + "/enter", "POST", {
+          acceptRules: rules,
+        });
+      } catch (e) {
+        if (request === eventRequest.current) {
+          if (e instanceof ApiError && e.status === 409) viewEvent(event);
+          setJoinError((e as Error).message);
+        }
+        return;
+      }
+      if (request !== eventRequest.current) return;
       const id = event.id,
         ghost = eventDetail?.leaderReplay as LeaderReplay | null;
       setEvent(null);
@@ -960,11 +1125,39 @@ function ClubBody() {
         setToast(`${ghost.name} leads today.`);
       }
     });
-  const startLucky = () => {
+  const startLucky = (day: string) => {
     luckySent.current = false;
     setLucky(null);
-    openGame({ kind: "lucky", drill: "lucky", label: "LUCKY SHOT" });
+    openGame({ kind: "lucky", drill: "lucky", day, label: "DAILY AIM" });
   };
+  // An unplayed Daily Aim can sit open across the UTC reset. Only replace
+  // a waiting target, never an active shot, its result, or another rack.
+  useDeadline(
+    launch?.kind === "lucky" && launch.day
+      ? Date.parse(launch.day) + 86400000
+      : NaN,
+    () => {
+      if (session.running || session.shots || luckySent.current) return;
+      void api<Today>("/me/today")
+        .then((next) => {
+          if (
+            launchRef.current === launch &&
+            !session.running &&
+            !session.shots &&
+            !luckySent.current &&
+            next.date !== launch?.day &&
+            next.lucky.free
+          )
+            startLucky(next.date);
+        })
+        .catch(() => {
+          if (launchRef.current === launch)
+            setToast(
+              "Daily Aim couldn’t refresh. Reopen it when you’re online.",
+            );
+        });
+    },
+  );
   const leaveGame = () => {
     session.cpu = null;
     session.endOnline();
@@ -1164,9 +1357,8 @@ function ClubBody() {
                   enterLocal(launch.venue!, launch.opponent ? "cpu" : "local")
               : undefined
           }
-          paidMatch={launch.kind === "local" || launch.kind === "online"}
+          competitive={launch.kind === "local" || launch.kind === "online"}
           adFree={!!player.paying}
-          entryFee={launch.venue?.entry || 0}
           exitBusy={busy}
           exitError={toast}
           playerName={player.name}
@@ -1176,7 +1368,7 @@ function ClubBody() {
           playerStats={player.stats}
           modeLabel={
             launch.kind === "local" || launch.kind === "online"
-              ? `${launch.venue?.name} · ${coinsShort(launch.venue?.entry || 0)} coins`
+              ? launch.venue?.name || "Match"
               : launch.label || launch.challenge?.name || "LOCAL PRACTICE"
           }
           allowedSkins={catalog!.venues
@@ -1191,7 +1383,6 @@ function ClubBody() {
           <LuckyCard
             result={lucky.result}
             error={lucky.error}
-            onAgain={startLucky}
             onBack={() => {
               setLucky(null);
               leaveGame();
@@ -1329,7 +1520,7 @@ function ClubBody() {
                 The world is{"\n"}your table.
               </Text>
               <Text style={u.welcomeKicker}>
-                {cities} CITIES · A BILLION-COIN FINAL TABLE
+                {cities} CITIES · ONLINE 8-BALL
               </Text>
               <Tap
                 accessibilityRole="checkbox"
@@ -1508,16 +1699,14 @@ function ClubBody() {
               kind="rubies"
               value={player.rubies || 0}
               onPlus={() => {
-                setShopTab("rubies");
-                setPage("shop");
+                showShop("rubies");
               }}
             />
             <CurrencyPill
               kind="coins"
               value={player.coins}
               onPlus={() => {
-                setShopTab("coins");
-                setPage("shop");
+                showShop("coins");
               }}
             />
             <IconButton
@@ -1548,8 +1737,7 @@ function ClubBody() {
               onBuyPremium={
                 sells
                   ? () => {
-                      setShopTab("offers");
-                      setPage("shop");
+                      showShop("offers");
                     }
                   : undefined
               }
@@ -1563,31 +1751,7 @@ function ClubBody() {
               initialTab={shopTab}
               onClose={() => setPage(shopFrom)}
             />
-          ) : page === "rewards" ? (
-            <Rewards
-              player={player}
-              onPlayer={setPlayer}
-              backLabel={
-                rewardsFrom === "profile"
-                  ? "Back to profile"
-                  : rewardsFrom === "more"
-                    ? "Back"
-                    : "Back to club"
-              }
-              onClose={() => setPage(rewardsFrom)}
-              onShop={
-                sells
-                  ? () => {
-                      setShopTab("rubies");
-                      setShopFrom("rewards");
-                      setPage("shop");
-                    }
-                  : undefined
-              }
-            />
-          ) : page === "wallet" ||
-            page === "leaderboard" ||
-            page === "blocked" ? (
+          ) : page === "leaderboard" || page === "blocked" ? (
             <AccountCenter
               key={page}
               area={page}
@@ -1601,9 +1765,11 @@ function ClubBody() {
               player={player}
               busy={busy}
               onClose={() => setPage("home")}
-              onEquip={(cueId) =>
+              onEquip={(cueId, currency) =>
                 work(async () => {
-                  setPlayer(await api<Player>("/me/cue", "POST", { cueId }));
+                  setPlayer(
+                    await api<Player>("/me/cue", "POST", { cueId, currency }),
+                  );
                   setToast("Cue equipped.");
                 })
               }
@@ -1626,17 +1792,12 @@ function ClubBody() {
                   });
               }}
               onJoin={() => setSearch({ venue: null, kind: "join" })}
-              onShop={() => {
-                setShopTab("coins");
-                setPage("shop");
-              }}
               onClose={() => setPage("home")}
             />
           ) : page === "more" ? (
             <MorePage
               player={player}
               onOpen={(target) => {
-                if (target === "rewards") setRewardsFrom("more");
                 setPage(target);
               }}
             />
@@ -1669,10 +1830,6 @@ function ClubBody() {
               }}
               onCues={() => setPage("cues")}
               onFree={() => openGame({ kind: "free", drill: "open" })}
-              onRewards={() => {
-                setRewardsFrom("home");
-                setPage("rewards");
-              }}
               onEquip={equip}
               onChallenge={startChallenge}
               onDaily={startDaily}
@@ -1682,8 +1839,7 @@ function ClubBody() {
                 setPage("daily");
               }}
               onShop={() => {
-                setShopTab("offers");
-                setPage("shop");
+                showShop("offers");
               }}
               onMore={() => setPage("more")}
             />
@@ -1751,33 +1907,7 @@ function ClubBody() {
                           <Text style={u.fine}>COINS</Text>
                         </View>
                       </View>
-                      <Text style={u.rewardText}>
-                        🏆 {player.trophies || 0} trophies · Online{" "}
-                        {player.stats.onlineWins || 0} wins ·{" "}
-                        {player.stats.onlineLosses || 0} losses
-                      </Text>
-                      <Text style={u.body}>
-                        Vs computer · {player.stats.cpuWins || 0} wins ·{" "}
-                        {player.stats.cpuLosses || 0} losses ·{" "}
-                        {Math.round(
-                          (100 * (player.stats.cpuWins || 0)) /
-                            Math.max(
-                              1,
-                              (player.stats.cpuWins || 0) +
-                                (player.stats.cpuLosses || 0),
-                            ),
-                        )}
-                        % wins
-                      </Text>
-                      <Text style={u.rewardText}>
-                        🔥 Winning streak ·{" "}
-                        {Math.max(0, player.stats.cpuStreak || 0)} now · best{" "}
-                        {player.stats.bestStreak || 0}
-                      </Text>
-                      <Text style={u.body}>
-                        Pass & play · {player.stats.localWins || 0} wins ·{" "}
-                        {player.stats.localLosses || 0} losses
-                      </Text>
+                      <Performance player={player} />
                       <Text style={u.fieldLabel}>PLAYER NAME</Text>
                       <TextInput
                         accessibilityLabel="Player name"
@@ -1882,6 +2012,16 @@ function ClubBody() {
                   <View style={[u.feature, { flex: 1, minWidth: 240 }]}>
                     <Text style={u.cardTitle}>Sound & play</Text>
                     <NavRow
+                      icon="move"
+                      label="Drag cue to aim"
+                      detail={
+                        session.directCue
+                          ? "On · Touch the stick and rotate it"
+                          : "Off · Use the aim wheel or tap the cloth"
+                      }
+                      onPress={() => setDirectCue(!session.directCue)}
+                    />
+                    <NavRow
                       icon={session.sound ? "volume-2" : "volume-x"}
                       label="Sound effects"
                       detail={session.sound ? "On" : "Off"}
@@ -1890,7 +2030,7 @@ function ClubBody() {
                     <NavRow
                       icon="bell"
                       label="Reminders"
-                      detail="Crate ready, free coins, your streak"
+                      detail="Free coins and daily streaks"
                       onPress={() =>
                         void enableReminders().then((on) =>
                           setToast(
@@ -1901,14 +2041,6 @@ function ClubBody() {
                         )
                       }
                     />
-                    {config.cashPayouts && (
-                      <NavRow
-                        icon="credit-card"
-                        label="USDC rewards"
-                        detail="Payout address · payouts not active"
-                        onPress={() => setPage("wallet")}
-                      />
-                    )}
                     <NavRow
                       icon="slash"
                       label="Blocked players"
@@ -2005,11 +2137,6 @@ function ClubBody() {
                       icon="external-link"
                       label="Delete your account on the web"
                       url={config.urls?.deleteAccount}
-                    />
-                    <NavRow
-                      icon="percent"
-                      label="Reward odds"
-                      url={config.urls?.odds}
                     />
                     <Text style={u.fine}>
                       CUEMASTER {version} · COINS ARE VIRTUAL ITEMS, NOT MONEY
@@ -2138,7 +2265,7 @@ function ClubBody() {
           transparent
           visible={event !== null}
           animationType="fade"
-          onRequestClose={() => setEvent(null)}
+          onRequestClose={closeEvent}
         >
           <View style={u.scrim}>
             <ScrollView
@@ -2146,15 +2273,13 @@ function ClubBody() {
               contentContainerStyle={{ padding: 26, gap: 14 }}
             >
               <View style={u.between}>
-                <Tag gold={event?.kind === "crypto"}>
-                  {event?.status === "open"
-                    ? "OPEN · PRESEASON"
-                    : "ANNOUNCED · ENTRIES CLOSED"}
+                <Tag gold={availability === "Open"}>
+                  {availability.toUpperCase()}
                 </Tag>
                 <Tap
                   accessibilityRole="button"
                   accessibilityLabel="Close event"
-                  onPress={() => setEvent(null)}
+                  onPress={closeEvent}
                   style={u.close}
                 >
                   <Text style={{ color: "#fff", fontSize: 24 }}>×</Text>
@@ -2163,13 +2288,40 @@ function ClubBody() {
               <Text style={u.modalTitle}>{event?.name}</Text>
               <Text style={u.rewardText}>{event?.prize}</Text>
               <Text style={u.body}>{event?.description}</Text>
+              {event?.maxPlayers && (
+                <Text style={u.body}>
+                  {event.registered || 0} / {event.maxPlayers} players · Free
+                  entry
+                </Text>
+              )}
+              {event?.startsAt && (
+                <Text style={u.body}>
+                  Starts {new Date(event.startsAt).toLocaleString()}
+                </Text>
+              )}
+              {event?.endsAt && (
+                <Text style={u.body}>
+                  Ends {new Date(event.endsAt).toLocaleString()}
+                </Text>
+              )}
+              {event?.placements?.map((p) => (
+                <Text key={p.position} style={u.body}>
+                  #{p.position} · {p.amount.toLocaleString()} coins ·{" "}
+                  {p.rubies || 0} rubies
+                </Text>
+              ))}
               <Text style={u.fieldLabel}>EVENT RULES</Text>
               {event?.rules.map((r, i) => (
                 <Text key={r} style={u.body}>
                   {i + 1}. {r}
                 </Text>
               ))}
-              {event?.status === "open" ? (
+              {!!joinError && (
+                <Text accessibilityRole="alert" style={u.body}>
+                  {joinError}
+                </Text>
+              )}
+              {event && availability === "Open" ? (
                 <>
                   <Tap
                     accessibilityRole="checkbox"
@@ -2184,40 +2336,53 @@ function ClubBody() {
                     </Text>
                   </Tap>
                   <Action
-                    label="Enter free challenge"
-                    disabled={busy || !rules}
+                    label={
+                      eventDetail?.entry ? "Play again" : "Enter free challenge"
+                    }
+                    disabled={
+                      busy || !rules || !eventDetail || !!eventDetail.error
+                    }
                     onPress={enterEvent}
                   />
-                  <Text style={u.fieldLabel}>VERIFIED LEADERBOARD</Text>
-                  {!eventDetail ? (
-                    <ActivityIndicator color="#d6b675" />
-                  ) : eventDetail.error ? (
-                    <Text style={u.body}>{eventDetail.error}</Text>
-                  ) : eventDetail.leaderboard.length ? (
-                    eventDetail.leaderboard.map((r: any, i: number) => (
-                      <View key={i} style={u.leaderRow}>
-                        <Text style={u.name}>
-                          {i + 1}. {r.name} {flag(r.country)}
-                        </Text>
-                        <Text style={u.body}>
-                          {r.shots} shot{r.shots === 1 ? "" : "s"}
-                        </Text>
-                      </View>
-                    ))
-                  ) : (
-                    <Text style={u.body}>
-                      No verified scores yet. Set the first mark.
-                    </Text>
-                  )}
                 </>
               ) : (
                 <View style={u.announcement}>
                   <Text style={u.body}>
-                    Registration, entry payments and payouts are not active.
-                    We’ll publish the funded pool and confirmed dates before
-                    this event opens.
+                    {availability === "Full"
+                      ? "All places are taken."
+                      : availability === "Paused"
+                        ? "Registration is paused."
+                        : availability === "Upcoming"
+                          ? "Registration opens at the start time."
+                          : "Registration is closed."}
                   </Text>
                 </View>
+              )}
+              <Text style={u.fieldLabel}>VERIFIED LEADERBOARD</Text>
+              {!eventDetail ? (
+                <ActivityIndicator color="#d6b675" />
+              ) : eventDetail.error ? (
+                <>
+                  <Text style={u.body}>{eventDetail.error}</Text>
+                  <Action
+                    secondary
+                    label="Retry"
+                    onPress={() => event && viewEvent(event)}
+                  />
+                </>
+              ) : eventDetail.leaderboard.length ? (
+                eventDetail.leaderboard.map((r: any, i: number) => (
+                  <View key={i} style={u.leaderRow}>
+                    <Text style={u.name}>
+                      {i + 1}. {r.name} {flag(r.country)}
+                    </Text>
+                    <Text style={u.body}>
+                      {r.shots} shot{r.shots === 1 ? "" : "s"}
+                    </Text>
+                  </View>
+                ))
+              ) : (
+                <Text style={u.body}>No verified scores yet.</Text>
               )}
             </ScrollView>
           </View>
@@ -2280,8 +2445,6 @@ const TITLES: Partial<Record<Page, string>> = {
   profile: "Profile",
   matches: "Play",
   cues: "Cues",
-  wallet: "USDC rewards",
-  rewards: "Crates",
   leaderboard: "Leaderboard",
   blocked: "Blocked players",
   shop: "Shop",

@@ -6,12 +6,11 @@ import { skins } from "../mobile/src/game/session";
 import { cityDrillNames } from "../mobile/src/physics/engine";
 import { coinsShort, lockOf } from "../mobile/src/app/ladder";
 
-test("the venue ladder climbs from Lagos to a billion-coin table, every room fully dressed", () => {
+test("the venue ladder starts in Lagos and every city offers free play and two drills", () => {
   assert.equal(venues[0].name, "Lagos");
-  assert.equal(venues.at(-1)!.entry, 1_000_000_000);
+  assert.ok(venues.every((v) => v.entry === 0));
   venues.forEach((v, i) => {
     if (i) {
-      assert.ok(v.entry > venues[i - 1].entry, v.id + " costs more");
       assert.ok(v.level >= venues[i - 1].level, v.id + " asks a level");
       assert.ok(v.wins > 0, v.id + " asks for wins");
     }

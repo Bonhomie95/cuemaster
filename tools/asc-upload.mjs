@@ -119,9 +119,9 @@ async function version() {
       attributes: {
         description: full,
         keywords:
-          "pool,cue,billiards,snooker,multiplayer,friends,trick,shot,spin,offline,daily,league,cities,physics",
+          "multiplayer,friends,8ball,league,spin,trick,shots,practice,physics,sports,challenge,tournaments",
         promotionalText:
-          "Fourteen landmark tables around the world, a Daily Shot everyone plays on the same layout, and online racks refereed by the server. Physics built from scratch.",
+          "Line up a match with a friend, climb 14 city tables and test your touch on a new Daily Aim target each day.",
         supportUrl: "https://cuemaster-api.onrender.com/legal/support",
         marketingUrl: "https://cuemaster-api.onrender.com/play",
         whatsNew: undefined,
@@ -214,11 +214,15 @@ async function screenshots() {
 // ------------------------------------------------------------------ in-app purchases
 const PRODUCTS = [
   ["rubies.handful", 0.99, "Handful of rubies", "20 rubies"],
+  ["rubies.duo", 1.99, "Ruby duo", "42 rubies"],
+  ["rubies.roll", 2.99, "Roll of rubies", "64 rubies"],
   ["rubies.pouch", 4.99, "Pouch of rubies", "110 rubies, 10% bonus"],
   ["rubies.chest", 9.99, "Chest of rubies", "240 rubies, 20% bonus"],
   ["rubies.vault", 24.99, "Vault of rubies", "650 rubies, 30% bonus"],
   ["rubies.hoard", 49.99, "Hoard of rubies", "1,400 rubies, 40% bonus"],
   ["coins.pile", 0.99, "Pile of coins", "2,000 coins"],
+  ["coins.duo", 1.99, "Coin duo", "4,200 coins"],
+  ["coins.roll", 2.99, "Roll of coins", "6,400 coins"],
   ["coins.stack", 4.99, "Stack of coins", "11,000 coins, 10% bonus"],
   ["coins.bag", 9.99, "Bag of coins", "24,000 coins, 20% bonus"],
   ["coins.vault", 24.99, "Vault of coins", "65,000 coins, 30% bonus"],

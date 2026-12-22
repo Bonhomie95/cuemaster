@@ -15,9 +15,7 @@ import { currentSeason } from "./season";
 /**
  * The store.
  *
- * Real money buys rubies, the premium currency (crates opened early), and coins, the soft
- * currency that pays entry fees, cues and tables, plus a one-time starter pack, the current
- * season's premium pass, and breaking the piggy bank.
+ * The shop delivers fixed balances, permanent upgrades and season access.
  *
  * Both stores require digital goods to be sold through their own billing, so the app buys from
  * Apple or Google and sends the store's proof here. Nothing the device says about price,
@@ -44,6 +42,22 @@ export const PRODUCTS: Product[] = [
     label: "Handful of rubies",
     grants: { rubies: 20 },
     usd: 0.99,
+  },
+  {
+    id: "rubies.duo",
+    kind: "rubies",
+    label: "Ruby duo",
+    grants: { rubies: 42 },
+    usd: 1.99,
+    bonus: "+5%",
+  },
+  {
+    id: "rubies.roll",
+    kind: "rubies",
+    label: "Roll of rubies",
+    grants: { rubies: 64 },
+    usd: 2.99,
+    bonus: "+7%",
   },
   {
     id: "rubies.pouch",
@@ -83,6 +97,22 @@ export const PRODUCTS: Product[] = [
     label: "Pile of coins",
     grants: { coins: 2000 },
     usd: 0.99,
+  },
+  {
+    id: "coins.duo",
+    kind: "coins",
+    label: "Coin duo",
+    grants: { coins: 4200 },
+    usd: 1.99,
+    bonus: "+5%",
+  },
+  {
+    id: "coins.roll",
+    kind: "coins",
+    label: "Roll of coins",
+    grants: { coins: 6400 },
+    usd: 2.99,
+    bonus: "+7%",
   },
   {
     id: "coins.stack",
@@ -393,7 +423,13 @@ export function installStore(
       rubies: req.player.rubies || 0,
       coins: req.player.coins || 0,
       piggy: { coins: piggy, ...PIGGY },
-      products: PRODUCTS.map((p) => {
+      // Older clients display a buy button even if their native store
+      // does not return a price. Limit those builds to the original SKUs.
+      products: PRODUCTS.filter(
+        (p) =>
+          req.get("X-CueMaster-Competition") ||
+          !/^(coins|rubies)\.(duo|roll)$/.test(p.id),
+      ).map((p) => {
         if (p.oneTime)
           return {
             ...p,

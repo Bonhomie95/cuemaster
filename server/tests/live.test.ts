@@ -5,7 +5,7 @@ import { Session, perform } from "../../mobile/src/game/session";
 import { guestToken as guest, me, connect, meet } from "./liveClient";
 const base = process.env.TEST_API_URL || "http://127.0.0.1:4000";
 
-test("two players are matched, the server referees every shot, and the winner takes the pot", async () => {
+test("two players are matched, the server referees every shot, and balances stay unchanged", async () => {
   const [ta, tb] = [await guest(), await guest()];
   const [a, b] = [await connect(ta), await connect(tb)];
   a.send({ t: "queue", venueId: "heritage" });
@@ -13,11 +13,11 @@ test("two players are matched, the server referees every shot, and the winner ta
   b.send({ t: "queue", venueId: "heritage" });
   const [ma, mb] = await Promise.all([a.next("match"), b.next("match")]);
   assert.equal(ma.id, mb.id);
-  assert.equal(ma.pot, 500);
+  assert.equal(ma.pot, 0);
   assert.notEqual(ma.seat, mb.seat);
   assert.equal(ma.opponent.id, (await me(tb)).id);
-  assert.equal((await me(ta)).coins, 750, "entry charged once");
-  assert.equal((await me(tb)).coins, 750);
+  assert.equal((await me(ta)).coins, 1000);
+  assert.equal((await me(tb)).coins, 1000);
 
   const breaker = ma.seat === 0 ? a : b,
     waiter = ma.seat === 0 ? b : a;
@@ -44,7 +44,7 @@ test("two players are matched, the server referees every shot, and the winner ta
   while (local.running) local.update(0.1);
   assert.ok(local.matches(ua.state), "a phone reaches the server's table");
 
-  // Whoever holds the table now resigns; the other player wins both entries.
+  // Whoever holds the table resigns. Only progress changes.
   const holder = ua.state.progress.turn === ma.seat ? a : b;
   const other = holder === a ? b : a;
   holder.send({ t: "resign" });
@@ -52,20 +52,17 @@ test("two players are matched, the server referees every shot, and the winner ta
     holder.next("end"),
     other.next("end"),
   ]);
-  assert.equal(endOther.pot, 500);
-  assert.equal(endHolder.pot, 0);
   assert.equal(endOther.trophies, 24);
-  assert.ok(endOther.crate, "an online win seals a crate");
   const [holderToken, otherToken] = holder === a ? [ta, tb] : [tb, ta];
-  assert.equal((await me(otherToken)).coins, 1250);
+  assert.equal((await me(otherToken)).coins, 1000);
   // A public win counts toward the next table; the loser's count does not move.
   assert.equal((await me(otherToken)).venueWins.heritage, 1);
   assert.equal((await me(holderToken)).venueWins.heritage, undefined);
   assert.equal((await me(otherToken)).trophies, 24);
-  assert.equal((await me(holderToken)).coins, 750);
+  assert.equal((await me(holderToken)).coins, 1000);
   assert.equal((await me(holderToken)).stats.onlineLosses, 1);
 
-  // A rematch needs both players and charges both again.
+  // A rematch needs both players and remains free.
   a.send({ t: "rematch" });
   await b.next("rematch");
   b.send({ t: "rematch" });
@@ -107,7 +104,7 @@ test("a private room pairs friends by code and checks the entry", async () => {
   assert.equal(mb.id, ma.id);
   a.send({ t: "resign" });
   await Promise.all([a.next("end"), b.next("end")]);
-  // A friend's room pays the pot but opens no tables: wins there are too easy to arrange.
+  // Private rooms never unlock venues.
   assert.deepEqual((await me(tb)).venueWins, {});
   a.ws.close();
   b.ws.close();

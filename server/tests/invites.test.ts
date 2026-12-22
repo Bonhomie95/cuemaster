@@ -62,7 +62,6 @@ test("an invite pays both players once, after the newcomer wins three refereed m
   await guest(`/local-matches/${quit.body.match.id}/finish`, "POST", {
     outcome: "forfeit",
   });
-  // A new wallet holds four entries: one quit, one claimed loss, and room to win.
   const lost = await guest("/local-matches/start", "POST", {
     venueId: "heritage",
     requestId: randomUUID(),

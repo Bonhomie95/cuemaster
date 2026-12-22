@@ -1,7 +1,4 @@
 import type { Express } from "express";
-import { crateOdds, crateByTier } from "./rewards";
-import { DAILY, type Reward } from "./daily";
-import { LUCKY } from "../../mobile/src/physics/engine";
 
 /**
  * Public policy pages. Both stores require reachable URLs for privacy, terms, support and
@@ -66,13 +63,12 @@ const PRIVACY = () => `
 <ul>
 <li>A player identifier, your chosen name, avatar and country, your progress, coin balance, cue ownership, challenge results and match records. Names, avatars, countries and ranking statistics appear on leaderboards.</li>
 <li>If you connect Google or Apple, the provider's account identifier and the identity details you allow. We never receive your provider password. Apple refresh tokens are stored encrypted so your Apple authorization can be revoked when you delete your account.</li>
-<li>If you save a payout wallet, its Base-network address and verification status. The game never asks for a seed phrase or private key and does not process cryptocurrency deposits or payouts.</li>
 <li>Player reports and block lists, for moderation.</li>
-<li>Your coin and ruby balances, the crates you hold and what they contained, and any purchase you make. A purchase is recorded by the transaction identifier the store gives us, and carries a one-way code derived from your account so that only your account can be credited with it; we never see your card or payment details.</li>
+<li>Your coin and ruby balances, and any purchase you make. A purchase is recorded by the transaction identifier the store gives us, and carries a one-way code derived from your account so that only your account can be credited with it; we never see your card or payment details.</li>
 <li>Your IP address, seen transiently by the service infrastructure and used for request rate limiting.</li>
 </ul>
 <h2>Adverts</h2>
-<p>You can choose to watch a short video to take an hour off a reward crate. Nothing else in the game shows adverts, and you never have to watch one.</p>
+<p>Optional videos offer a fixed number of coins. The game may show ads between matches.</p>
 <p>Those videos are served by Google AdMob. We ask AdMob for <b>non-personalised adverts only</b>: we do not read your device's advertising identifier, we do not ask to track you across other apps and websites, and we do not build an advertising profile of you. Google receives the technical information it needs to deliver and count an advert, and confirms back to us that you finished watching so the hour can be applied. Google's own handling of that information is described at <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>.</p>
 <p>We do not sell personal information.</p>
 <h2>Why we use it</h2>
@@ -82,13 +78,10 @@ const PRIVACY = () => `
 <h2>Your controls</h2>
 <ul>
 <li>Change your name, avatar and country in <b>Profile</b>.</li>
-<li>Remove a saved wallet address in <b>Profile → USDC rewards</b>.</li>
 <li>Manage your block list in <b>Profile → Blocked players</b>.</li>
 <li>Delete your account in <b>Profile → Delete account</b>, or use the <a href="/legal/delete-account">web deletion request</a>.</li>
 </ul>
-<p>Deletion removes your profile, sessions, challenge tickets, event entries, wallet challenges and the reports linked to you, and clears you from other players' block lists. Apple authorization is revoked first; if that fails the app tells you and the account stays so you can retry. Encrypted backups are rotated out within 30 days.</p>
-<h2>Prize competitions</h2>
-<p>Paid-entry and USDC prize competitions are not active. If they are introduced, a separate notice will describe any identity, age, residence or tax information required before it is collected.</p>
+<p>Deletion removes your profile, sessions, challenge tickets, event entries, and the reports linked to you, and clears you from other players' block lists. Apple authorization is revoked first; if that fails the app tells you and the account stays so you can retry. Encrypted backups are rotated out within 30 days.</p>
 <h2>Contact</h2>
 <p>Questions, privacy requests and complaints: ${contact()}.</p>`;
 
@@ -97,19 +90,15 @@ const TERMS = () => `
 <h2>The game</h2>
 <p>CueMaster offers virtual pool, practice challenges, local pass-and-play, computer opponents whose difficulty adapts to your recent results, and online matches.</p>
 <h2>Online opponents</h2>
-<p>An online match pairs you with another player waiting at the same venue. When no player is available within a short wait, CueMaster may seat you against a computer-controlled player drawn from a roster of named player profiles, whose strength is set from your recent results. Such matches are played under the same rules, on the same server, and award the same coins, trophies and crates as any other match. Coins and trophies remain virtual items with no cash value.</p>
+<p>An online match pairs you with another player waiting at the same venue. When no player is available within a short wait, CueMaster may seat you against a computer-controlled player drawn from a roster of named player profiles, whose strength is set from your recent results. Such matches are played under the same rules, on the same server, and award the same XP and trophies as any other match. Coins and trophies remain virtual items with no cash value.</p>
 <h2>Your account</h2>
 <p>You must be 18 or older. Do not use another person's identity, exploit the software, manipulate challenge submissions, harass players or choose offensive names. Reports may lead to a name change or suspension after moderation.</p>
 <p>Guest progress depends on credentials held on your device. Connecting Google or Apple preserves access. Signing in to a previously registered account loads that account's progress; balances are not combined.</p>
-<h2>Coins, rubies and crates</h2>
-<p>Coins and rubies are virtual items. They are not cryptocurrency, not a deposit, and not a promise of cash redemption. They have no value outside the game, cannot be transferred between players and cannot be exchanged for money. Entry to any game or competition is paid in coins only.</p>
-<p>Winning a match seals a reward crate. A crate opens after its timer, or immediately if you spend rubies. Crate contents are random within a range that depends on the crate's type, and are decided by our service when the crate is opened, never by your device. Rubies change when a crate opens; they never change what is inside it.</p>
-<p>A crate's timer can also be shortened by watching a short advert. That is always optional.</p>
-<p>Where purchases are offered they are sold through Apple or Google, at the price their store shows, and are delivered as the coins, rubies or season pass the store names. Coins pay for entry fees, cues and tables. Rubies open crates early; they never buy coins, cues or tables. The pass unlocks the premium reward track for the season in which it is bought. The piggy bank fills with coins from the matches you finish; breaking it delivers the coins it holds at that moment and starts it again from empty. Purchases are final except where the store's own refund rules or your local law say otherwise; refunds are handled by Apple or Google, not by us. We may change prices, pack sizes and crate contents, and will publish the current odds in the game.</p>
+<h2>In-game items</h2>
+<p>Coins and rubies unlock cues. They cannot be transferred or exchanged for money. Optional purchases through Apple or Google deliver the items listed in the store.</p>
 <p>Challenge awards are validated by our service; interrupted, invalid or duplicate submissions may earn nothing.</p>
 <h2>Competitions</h2>
-<p>Competitions charge their entry in coins and pay their prizes in coins. Prizes are credited automatically when the event closes, using the verified scores shown on the event board. An entry fee is not refunded if you do not finish.</p>
-<p>USDC payouts and real-currency prize competitions are not active. Saving a Base wallet address does not create any entitlement. USDC on TRON/TRC20 is not supported. Before any prize competition opens we will publish its eligibility, funding, rewarded positions, verification, disputes, cancellation, tax handling and payout deadlines. Apple and Google neither sponsor nor administer CueMaster competitions.</p>
+<p>All matches and tournaments are free to enter. Competition rewards are fixed in-game items based on verified performance. Apple and Google do not sponsor or administer competitions.</p>
 <h2>Ending use</h2>
 <p>You can delete your account at any time in Profile. We may suspend accounts that breach these terms. ${escape(ENTITY())} may change the game or these terms; material changes will be notified in the app.</p>
 <h2>Contact</h2>
@@ -137,56 +126,11 @@ const DELETE_PAGE = () => `
 <h2>What is deleted</h2>
 <ul>
 <li>Your profile, name, avatar, country, level, XP and coin balance.</li>
-<li>Sessions, challenge tickets, event entries and wallet verification challenges.</li>
-<li>Any saved payout wallet address, and the reports you filed or that named you.</li>
+<li>Sessions, challenge tickets, event entries and reports linked to your account.</li>
 <li>Your Apple sign-in authorization is revoked before the account is removed.</li>
 </ul>
 <h2>What is kept, and for how long</h2>
 <p>Encrypted backups are rotated out within 30 days. Aggregate, non-identifying counts (for example the number of challenges completed across all players) are kept. Records we must retain by law are kept only for as long as the law requires.</p>`;
-
-/**
- * The odds behind every random reward, from the same tables the server rolls against, so the
- * page can never drift from the game. Crates are earned, never sold, and their contents are
- * fixed when earned; this page exists for the stores' age-rating questions and for players
- * who want to know.
- */
-const prizeText = (r: Reward) =>
-  [
-    r.coins && `${r.coins.toLocaleString("en")} coins`,
-    r.rubies && `${r.rubies} rubies`,
-    r.crate && `a ${crateByTier(r.crate).name}`,
-  ]
-    .filter(Boolean)
-    .join(" and ");
-const ODDS = () => {
-  const crates = crateOdds();
-  const wheelTotal = DAILY.wheel.reduce((n, w) => n + w.weight, 0);
-  return `<p>Every reward below is decided by the CueMaster server. Crates are earned by winning a match, finishing high in a weekly league or collecting daily rewards; they cannot be bought. A crate's contents are fixed the moment it is earned, so opening it early with rubies or a video only saves time.</p>
-<h2>Which crate a win seals</h2><ul>${crates
-    .map(
-      (c) =>
-        `<li>${escape(c.name)}: ${c.chance}% · unlocks in ${c.hours} hour${c.hours === 1 ? "" : "s"}</li>`,
-    )
-    .join("")}</ul>
-<h2>What is inside each crate</h2><ul>${crates
-    .map(
-      (c) =>
-        `<li>${escape(c.name)}: ${c.coins.min.toLocaleString("en")}–${c.coins.max.toLocaleString("en")} coins, every value equally likely; plus a ${c.rubyChance}% chance of ${c.rubies.min === c.rubies.max ? c.rubies.min : `${c.rubies.min}–${c.rubies.max}`} ${c.rubies.max === 1 ? "ruby" : "rubies"}</li>`,
-    )
-    .join("")}</ul>
-<h2>The daily prize wheel</h2><p>One free spin a day; up to ${DAILY.spins.adPerDay} more for watching a video. Spins are never sold.</p><ul>${DAILY.wheel
-    .map(
-      (w) =>
-        `<li>${escape(w.label)}: ${((100 * w.weight) / wheelTotal).toFixed(1)}%</li>`,
-    )
-    .join("")}</ul>
-<h2>The Lucky Shot</h2><p>One free shot a day; up to ${DAILY.lucky.adPerDay} more for watching a video. Shots are never sold. Nothing here is drawn at random: the prize depends only on where the cue ball stops, as our server replays the shot on the game's own physics, and the rings drawn on the table are these rings. The smallest ring the centre of the cue ball stops inside pays:</p><ul>${LUCKY.rings
-    .map(
-      (r, i) =>
-        `<li>${escape(DAILY.lucky.prizes[i].label)}, within ${Math.round(r * 100)} cm of the centre spot: ${escape(prizeText(DAILY.lucky.prizes[i].reward))}</li>`,
-    )
-    .join("")}<li>Further out, or in a pocket: no prize</li></ul>`;
-};
 
 export function installLegal(app: Express) {
   const html = (res: any, body: string) =>
@@ -203,7 +147,6 @@ export function installLegal(app: Express) {
   app.get("/legal/delete-account", (_q, res) =>
     html(res, page("Delete your account", DELETE_PAGE())),
   );
-  app.get("/legal/odds", (_q, res) => html(res, page("Reward odds", ODDS())));
   app.get("/legal", (_q, res) => res.redirect(302, "/legal/privacy"));
   // AdMob reads app-ads.txt from the developer website on the store listings, which is this
   // host; the line is the account's publisher id (the same one bonhomieinc.dev publishes).

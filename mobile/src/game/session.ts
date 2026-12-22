@@ -262,7 +262,7 @@ export const skins: Skin[] = [
     "#e1373f",
     "#fff3f6",
   ),
-  // Riva-boat mahogany, Monaco red, casino gold.
+  // Riva-boat mahogany, Monaco red, champagne gold.
   skin(
     "monaco",
     "Monaco",
@@ -685,6 +685,8 @@ export class Session {
   drill = "break";
   message = "Make your opening statement.";
   sound = true;
+  directCue = true;
+  aimTarget = { x: 0, z: 0 };
   revision = 0;
   previous: Ball[] = this.world.balls.map((b) => ({ ...b }));
   accumulator = 0;
@@ -717,6 +719,7 @@ export class Session {
     this.listeners.forEach((f) => f());
   }
   reset(name = this.drill) {
+    if (name !== "lucky") this.aimTarget = { x: 0, z: 0 };
     if (this.replaying) this.endReplay();
     this.cpuWait = 0;
     this.cpuPlan = null;
@@ -897,10 +900,45 @@ export class Session {
     }
     return best;
   }
+  /** The same selection state drives both renderers and selection feedback. */
+  get pocketCall() {
+    const p = this.progress;
+    if (
+      !p.rules ||
+      p.finished ||
+      this.replaying ||
+      this.placement ||
+      this.isBreakShot
+    )
+      return null;
+    if (this.running)
+      return p.called === null
+        ? null
+        : { index: p.called, kind: "called" as const };
+    if (this.cpuTurn || (p.rules === 1 && !p.eightCall())) return null;
+    const fixed = p.rules === 3 && p.eightCall() && p.lastPocket() !== null;
+    const index = this.calledPocket;
+    const kind = fixed
+      ? "last"
+      : this.pocket !== null
+        ? "selected"
+        : index === null
+          ? "choose"
+          : "auto";
+    return { index, kind } as const;
+  }
+  aim(angle: number) {
+    if (!Number.isFinite(angle) || angle === this.angle) return;
+    this.angle = angle;
+  }
   /** Name the pocket for the next shot; naming it again goes back to following the aim. */
   callPocket(i: number) {
     const p = this.progress;
     if (
+      !Number.isInteger(i) ||
+      i < 0 ||
+      i > 5 ||
+      this.replaying ||
       !p.rules ||
       this.running ||
       this.cpuTurn ||
@@ -1089,7 +1127,7 @@ export class Session {
       this.running = true;
       this.turnDeadline = 0;
       this.accumulator = 0;
-      this.previous = state;
+      this.previous = state.map((b) => ({ ...b }));
       this.message = "Let the table do the talking.";
       this.power = 0;
       this.notify();
@@ -1196,6 +1234,18 @@ export class Session {
       cutActual > cutNeeded ? "Aim fuller." : "Aim thinner."
     }`;
   }
+  /** Only the state before the final physics step is drawn. Reuse the snapshot
+   * across frames, including when the device needs several ticks to catch up. */
+  private savePrevious() {
+    const balls = this.world.balls;
+    this.previous.length = balls.length;
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      if (this.previous[i] && this.previous[i] !== b)
+        Object.assign(this.previous[i], b);
+      else this.previous[i] = { ...b };
+    }
+  }
   update(dt: number) {
     devTick(this, dt);
     this.updateClock();
@@ -1224,7 +1274,7 @@ export class Session {
       this.accumulator = Math.min(0.1, this.accumulator + dt * 0.4);
       let steps = 0;
       while (this.accumulator >= P.tick && steps < 24) {
-        this.previous = this.world.balls.map((b) => ({ ...b }));
+        if (this.accumulator < 2 * P.tick || steps === 23) this.savePrevious();
         this.world.tick();
         this.accumulator -= P.tick;
         steps++;
@@ -1259,7 +1309,7 @@ export class Session {
     this.accumulator = Math.min(0.1, this.accumulator + dt);
     let steps = 0;
     while (this.accumulator >= P.tick && steps < 24) {
-      this.previous = this.world.balls.map((b) => ({ ...b }));
+      if (this.accumulator < 2 * P.tick || steps === 23) this.savePrevious();
       this.world.tick();
       if (this.ghost?.world.active) {
         this.ghost.world.tick();
@@ -1304,7 +1354,7 @@ export class Session {
           this.progress.finished = true;
         this.running = false;
         this.resetTurnClock();
-        // The Lucky Shot has nothing to pot, so a coach note about the pocket would mislead.
+        // Daily Aim has nothing to pot, so a coach note about the pocket would mislead.
         if (
           !this.matchRules &&
           !this.progress.shotPots.length &&

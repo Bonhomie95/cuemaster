@@ -15,8 +15,10 @@ const SECTIONS: {
     icon: "crosshair",
     accent: "#24dbb3",
     lines: [
-      "Drag anywhere on the cloth: the cue follows your finger.",
-      "The ghost ball shows the contact; the short lines show where both balls go.",
+      "Drag the wooden cue around the white ball to aim. Turn this off in Settings, or tap the cloth to point at a target.",
+      "The ghost ball marks first contact. The short lines show where the balls will go.",
+      "A red slash marks an illegal first contact for whoever is aiming.",
+      "On call-shot tables, tap a pocket to lock it in gold. Tap again to follow the aim line.",
       "Turn the AIM wheel on the right for hair-line corrections.",
       "Pull the cue on the left down and let go to shoot. Slide back to the top to cancel.",
       "Tap SPIN and move the red dot: low draws back, high follows through, left and right add side.",
@@ -34,13 +36,12 @@ const SECTIONS: {
     ],
   },
   {
-    title: "Coins, crates, rubies",
+    title: "City ladder",
     icon: "gift",
     accent: "#ff5f6d",
     lines: [
-      "Coins pay the table entry. Win and you take the pot: both entries.",
-      "Wins seal crates. One unlocks at a time; a video takes an hour off, rubies open it now.",
-      "Rubies come from crates, the wheel, the pass, invites and the shop.",
+      "Win matches to open cities. All tables are free to play.",
+      "Coins and rubies unlock cues permanently.",
     ],
   },
   {
@@ -48,8 +49,7 @@ const SECTIONS: {
     icon: "calendar",
     accent: "#4aa8ff",
     lines: [
-      "Free coins every four hours, a free spin every day.",
-      "A login streak that builds to a Silver crate on day seven.",
+      "One precision target per day in Daily Aim.",
       "Three missions a day, and the season pass with a reward on every tier.",
       "The Daily Shot: one layout for everyone, fewest shots wins.",
     ],
@@ -60,7 +60,7 @@ const SECTIONS: {
     accent: "#b98cff",
     lines: [
       "In Vs Computer the game itself is your opponent, marked HOUSE.",
-      "Crates are earned, never sold. The odds are published under Settings.",
+      "Weekly leagues rank public wins.",
     ],
   },
 ];

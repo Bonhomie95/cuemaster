@@ -3,7 +3,6 @@ import type { Express, RequestHandler } from "express";
 import type { Db } from "mongodb";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { DAILY_VIDEO_LIMIT, readyAt } from "./rewards";
 import { DAILY } from "./daily";
 
 /**
@@ -71,27 +70,6 @@ export const clientRedeemAllowed = (env = process.env) =>
 export function installAds(app: Express, db: Db, required: RequestHandler) {
   const tickets = db.collection<any>("adTickets"),
     users = db.collection<any>("players");
-  /** What a video can earn one more of: a wheel spin or a Lucky Shot, each capped per day. */
-  const tokens: Record<
-    string,
-    { tokens: string; day: string; count: string; cap: number; used: string }
-  > = {
-    spin: {
-      tokens: "spinTokens",
-      day: "spinAdDay",
-      count: "spinAdCount",
-      cap: DAILY.spins.adPerDay,
-      used: "Today's video spins are used. More tomorrow.",
-    },
-    lucky: {
-      tokens: "luckyTokens",
-      day: "luckyAdDay",
-      count: "luckyAdCount",
-      cap: DAILY.lucky.adPerDay,
-      used: "Today's video shots are used. More tomorrow.",
-    },
-  };
-
   app.post(
     "/ads/reward-ticket",
     required,
@@ -105,55 +83,23 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
         return res
           .status(409)
           .json({ error: "Video rewards are not available yet." });
-      // A ticket pays for one thing: an hour off a started crate, one extra wheel spin or Lucky
-      // Shot, or a handful of coins for a player who is short of an entry fee.
       const input = z
-        .union([
-          z.object({ crateId: z.string().uuid() }).strict(),
-          z.object({ purpose: z.enum(["spin", "lucky", "coins"]) }).strict(),
-        ])
+        .object({ purpose: z.literal("coins") })
+        .strict()
         .parse(req.body);
       // Refuse before the advert rather than after it: a capped day would pay nothing.
       // `redeem()` enforces the same caps again inside its own write.
       const day = new Date().toISOString().slice(0, 10);
-      const token = "purpose" in input ? tokens[input.purpose] : undefined;
-      if (token) {
-        const used =
-          req.player[token.day] === day ? req.player[token.count] || 0 : 0;
-        if (used >= token.cap)
-          return res.status(409).json({ error: token.used });
-      } else if ("purpose" in input) {
-        const used =
-          req.player.coinAdDay === day ? req.player.coinAdCount || 0 : 0;
-        if (used >= DAILY.videoCoins.perDay)
-          return res.status(409).json({
-            error: "Today's free-coin videos are used. More tomorrow.",
-          });
-      } else {
-        const crate = (req.player.crates || []).find(
-          (c: any) => c.id === input.crateId,
-        );
-        if (!crate?.unlockAt)
-          return res
-            .status(409)
-            .json({ error: "Start the crate before speeding it up." });
-        if (readyAt(crate)!.getTime() <= Date.now())
-          return res
-            .status(409)
-            .json({ error: "This crate is ready to open." });
-        const used =
-          req.player.videoDay === day ? req.player.videoCount || 0 : 0;
-        if (used >= DAILY_VIDEO_LIMIT)
-          return res.status(409).json({
-            error: "Today's crate videos are used. More tomorrow.",
-          });
-      }
+      const used =
+        req.player.coinAdDay === day ? req.player.coinAdCount || 0 : 0;
+      if (used >= DAILY.videoCoins.perDay)
+        return res.status(409).json({
+          error: "Today's free-coin videos are used. More tomorrow.",
+        });
       const ticket = {
         _id: randomUUID(),
         playerId: req.player._id,
-        ...("purpose" in input
-          ? { purpose: input.purpose }
-          : { purpose: "crate", crateId: input.crateId }),
+        purpose: input.purpose,
         redeemed: false,
         createdAt: new Date(),
         expiresAt: new Date(Date.now() + 15 * 60000),
@@ -186,14 +132,7 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
     },
   );
 
-  /**
-   * Redeem one ticket: one hour off its crate, or one extra spin or Lucky Shot.
-   *
-   * The ticket burn is the idempotency key: one signed callback, one grant. The daily cap is
-   * then applied inside a single pipeline update, because two callbacks arriving together used
-   * to read the same `videoCount` and both write `used + 1`, which let a player race past the
-   * cap. `$map` rewrites the matching crate in place; a pipeline update has no positional `$`.
-   */
+  // Each ticket grants a fixed amount, once and within the daily cap.
   async function redeem(ticketId: string) {
     const ticket = await tickets.findOneAndUpdate(
       { _id: ticketId, redeemed: false, expiresAt: { $gt: new Date() } },
@@ -201,37 +140,6 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
     );
     if (!ticket) return false;
     const day = new Date().toISOString().slice(0, 10);
-    const token = tokens[ticket.purpose];
-    if (token) {
-      // One token per ticket, capped per day inside a single write like the crate path below,
-      // so concurrent callbacks cannot both read the same count and grant past the cap.
-      const used = {
-        $cond: [
-          { $eq: [`$${token.day}`, day] },
-          { $ifNull: [`$${token.count}`, 0] },
-          0,
-        ],
-      };
-      const allowed = { $lt: [used, token.cap] };
-      const prior = await users.findOneAndUpdate({ _id: ticket.playerId }, [
-        {
-          $set: {
-            [token.tokens]: {
-              $add: [
-                { $ifNull: [`$${token.tokens}`, 0] },
-                { $cond: [allowed, 1, 0] },
-              ],
-            },
-            [token.day]: day,
-            [token.count]: { $cond: [allowed, { $add: [used, 1] }, used] },
-          },
-        },
-      ]);
-      if (!prior) return false;
-      return (
-        (prior[token.day] === day ? prior[token.count] || 0 : 0) < token.cap
-      );
-    }
     if (ticket.purpose === "coins") {
       const watched = {
         $cond: [
@@ -263,93 +171,7 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
         DAILY.videoCoins.perDay
       );
     }
-    const now = new Date();
-    const held = { $ifNull: ["$crates", []] };
-    const used = {
-      $cond: [{ $eq: ["$videoDay", day] }, { $ifNull: ["$videoCount", 0] }, 0],
-    };
-    const grant = {
-      $and: [
-        { $lt: [used, DAILY_VIDEO_LIMIT] },
-        {
-          // Only a crate still running its timer can take another hour off.
-          $in: [
-            ticket.crateId,
-            {
-              $map: {
-                input: {
-                  $filter: {
-                    input: held,
-                    as: "c",
-                    cond: {
-                      $gt: [
-                        {
-                          $subtract: [
-                            "$$c.unlockAt",
-                            {
-                              $multiply: [
-                                { $ifNull: ["$$c.hoursOff", 0] },
-                                3600000,
-                              ],
-                            },
-                          ],
-                        },
-                        now,
-                      ],
-                    },
-                  },
-                },
-                as: "c",
-                in: "$$c.id",
-              },
-            },
-          ],
-        },
-      ],
-    };
-    const before = await users.findOneAndUpdate({ _id: ticket.playerId }, [
-      {
-        $set: {
-          crates: {
-            $map: {
-              input: held,
-              as: "c",
-              in: {
-                $cond: [
-                  {
-                    $and: [grant, { $eq: ["$$c.id", ticket.crateId] }],
-                  },
-                  {
-                    $mergeObjects: [
-                      "$$c",
-                      {
-                        hoursOff: {
-                          $add: [{ $ifNull: ["$$c.hoursOff", 0] }, 1],
-                        },
-                      },
-                    ],
-                  },
-                  "$$c",
-                ],
-              },
-            },
-          },
-          videoDay: day,
-          videoCount: { $cond: [grant, { $add: [used, 1] }, used] },
-        },
-      },
-    ]);
-    if (!before) return false;
-    const usedBefore = before.videoDay === day ? before.videoCount || 0 : 0;
-    return (
-      usedBefore < DAILY_VIDEO_LIMIT &&
-      (before.crates || []).some(
-        (c: any) =>
-          c.id === ticket.crateId &&
-          !!c.unlockAt &&
-          readyAt(c)!.getTime() > now.getTime(),
-      )
-    );
+    return false;
   }
 
   /** Development only: the app redeems the ticket it was issued, because no callback can arrive. */

@@ -26,3 +26,26 @@ test("ordinary post-break timeout allows placement beyond the permanent head str
   assert.equal(s.headStringPlacement, false);
   assert.equal(s.placeCue(0, 0.3), true);
 });
+
+test("time running out starts the next player's clock without resetting the rack", () => {
+  const s = new Session();
+  s.matchRules = true;
+  s.cueIds = ["club", "precision"];
+  s.reset("break");
+  s.shots = 4;
+  const before = structuredClone(s.world.balls);
+  const turn = s.turnSerial;
+  s.updateClock(1000);
+  s.updateClock(25999);
+  assert.equal(s.secondsLeft, 1);
+  assert.equal(s.progress.turn, 0);
+  s.updateClock(26000);
+  assert.equal(s.progress.turn, 1);
+  assert.equal(s.turnSerial, turn + 1);
+  assert.equal(s.secondsLeft, 35);
+  s.updateClock(26000);
+  s.updateClock(27000);
+  assert.equal(s.secondsLeft, 34);
+  assert.equal(s.shots, 4);
+  assert.deepEqual(s.world.balls, before);
+});

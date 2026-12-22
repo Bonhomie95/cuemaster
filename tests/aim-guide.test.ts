@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aimGuide } from "../mobile/src/render/aimGuide";
+import { makeCpu } from "../mobile/src/game/cpu";
+import { aimGuide, aimPreview } from "../mobile/src/render/aimGuide";
 import { H, W, R, rack, World, ball } from "../mobile/src/physics/engine";
 import { Session } from "../mobile/src/game/session";
 
@@ -66,4 +67,72 @@ test("a rack that ends on the 8 says why, from the phone's own side", async () =
   assert.equal(eightBallNote(p, "Ada"), "You fouled on the 8.");
   p.returned = [1];
   assert.equal(eightBallNote(p, "Ada"), "");
+});
+
+test("the warning follows the shooter as the CPU sweeps from a solid onto its own stripe", () => {
+  const s = new Session();
+  s.cpu = makeCpu({}, 2);
+  s.reset("break");
+  s.shots = 5;
+  s.progress.groups = ["solids", "stripes"];
+  s.world = new World([
+    ball(0, -0.56, 0),
+    ball(2, 0.08, 0),
+    ball(11, 0.45, 0.29),
+    ball(8, 0.51, -0.33),
+  ]);
+  s.angle = 0;
+  assert.equal(aimPreview(s)?.warning, null);
+  s.progress.turn = 1;
+  assert.ok(s.cpuTurn);
+  assert.equal(aimPreview(s)?.hit?.id, 2);
+  assert.ok(aimPreview(s)?.warning);
+  s.cpuSerial = s.turnSerial;
+  s.cpuFrom = 0;
+  s.cpuWait = 1.2;
+  s.cpuPlan = { angle: Math.atan2(0.29, 1.01), power: 0.3, side: 0, top: 0 };
+  for (let i = 0; i < 10; i++) s.updateCpu(0.1);
+  const legal = aimPreview(s);
+  assert.equal(legal?.hit?.id, 11);
+  assert.equal(legal?.warning, null);
+  s.progress.turn = 0;
+  assert.ok(aimPreview(s)?.warning);
+  s.progress.turn = 1;
+  s.angle = Math.atan2(-0.33, 1.07);
+  assert.ok(aimPreview(s)?.warning);
+  s.progress.returned = [11];
+  assert.equal(aimPreview(s)?.warning, null);
+  s.placement = true;
+  assert.equal(aimPreview(s), null);
+  s.placement = false;
+  s.running = true;
+  assert.equal(aimPreview(s), null);
+});
+test("aim warnings respect the break, open table and live opponent", () => {
+  const s = new Session();
+  s.reset("break");
+  s.remote = {
+    seat: 1,
+    name: "Player",
+    avatar: 0,
+    country: "",
+    level: 1,
+    trophies: 0,
+  };
+  s.progress.turn = 1;
+  s.world = new World([
+    ball(0, 0, 0),
+    ball(8, 0.2, 0),
+    ball(10, 0.4, 0),
+    ball(2, 0.4, 0.3),
+  ]);
+  s.angle = 0;
+  assert.equal(aimPreview(s)?.warning, null);
+  s.shots = 1;
+  assert.ok(aimPreview(s)?.warning);
+  s.world.balls[1].pocketed = true;
+  assert.equal(aimPreview(s)?.warning, null);
+  s.angle = Math.PI;
+  assert.equal(aimPreview(s)?.hit, undefined);
+  assert.equal(aimPreview(s)?.warning, null);
 });

@@ -26,12 +26,12 @@ test("a full league moves ten up and ten down, a smaller one a fifth each way, n
   assert.equal(currentWeek(Date.UTC(2026, 10, 2) - 1).id, week.id);
 });
 
-test("a tier's week is cut into even leagues of up to 50 by trophies, then ranked by coins won", () => {
+test("a tier's week is cut into even leagues of up to 50 by trophies, then ranked by wins", () => {
   const start = Date.UTC(2026, 9, 26);
   const tier = Array.from({ length: 120 }, (_, i) => ({
     playerId: `p${String(i).padStart(3, "0")}`,
     trophies: 2000 - i * 7,
-    coins: (i * 37) % 500,
+    wins: (i * 37) % 500,
     scoredAt: new Date(start + i * 1000),
   }));
   const top = leagueOf(tier, "p000");
@@ -46,16 +46,16 @@ test("a tier's week is cut into even leagues of up to 50 by trophies, then ranke
   for (let i = 1; i < top.standings.length; i++) {
     const [a, b] = [top.standings[i - 1], top.standings[i]];
     assert.ok(
-      a.coins > b.coins || (a.coins === b.coins && a.scoredAt <= b.scoredAt),
+      a.wins > b.wins || (a.wins === b.wins && a.scoredAt <= b.scoredAt),
     );
   }
   assert.equal(leagueOf(tier.slice(0, 50), "p000").groups, 1);
   const split = leagueOf(tier.slice(0, 51), "p000");
   assert.deepEqual([split.groups, split.standings.length], [2, 26]);
-  // Level on coins: whoever got there first ranks higher.
+  // Level on wins: whoever got there first ranks higher.
   const tie = [
-    { playerId: "b", trophies: 0, coins: 100, scoredAt: new Date(2) },
-    { playerId: "a", trophies: 0, coins: 100, scoredAt: new Date(3) },
+    { playerId: "b", trophies: 0, wins: 100, scoredAt: new Date(2) },
+    { playerId: "a", trophies: 0, wins: 100, scoredAt: new Date(3) },
   ];
   assert.deepEqual(
     leagueOf(tie, "a").standings.map((e) => e.playerId),
@@ -63,33 +63,30 @@ test("a tier's week is cut into even leagues of up to 50 by trophies, then ranke
   );
 });
 
-test("the top zone needs a pot won, the bottom zone drops a tier, and Bronze and Diamond hold their edges", () => {
+test("the top zone needs a win, the bottom zone drops a tier, and Bronze and Diamond hold their edges", () => {
   assert.deepEqual(
     LEAGUES.map((l) => l.name),
     ["Bronze", "Silver", "Gold", "Platinum", "Diamond"],
   );
-  const up = { result: "promoted", tier: 2, crate: "silver" };
+  const up = { result: "promoted", tier: 2 };
   assert.deepEqual(outcome(0, 50, 1, 500), up);
   assert.deepEqual(outcome(9, 50, 1, 1), up);
-  const stay = { result: "stayed", tier: 1, crate: null };
+  const stay = { result: "stayed", tier: 1 };
   assert.deepEqual(outcome(10, 50, 1, 900), stay);
-  assert.deepEqual(outcome(0, 50, 1, 0), stay, "no pot won, no promotion");
+  assert.deepEqual(outcome(0, 50, 1, 0), stay, "no win, no promotion");
   assert.deepEqual(outcome(39, 50, 1, 0), stay);
   assert.deepEqual(outcome(40, 50, 1, 0), {
     result: "relegated",
     tier: 0,
-    crate: null,
   });
   assert.deepEqual(outcome(49, 50, 0, 0), {
     result: "stayed",
     tier: 0,
-    crate: null,
   });
   const top = LEAGUES.length - 1;
   assert.deepEqual(outcome(0, 50, top, 10), {
     result: "promoted",
     tier: top,
-    crate: "master",
   });
 });
 
@@ -127,18 +124,18 @@ async function lastWeek(tier: number, rows: [string, number][]) {
   await (
     await players()
   ).insertMany(
-    bots.map((id) => ({ _id: id, name: id, country: "", coins: 0, xp: 0 })),
+    bots.map((id) => ({ _id: id, name: id, country: "", wins: 0, xp: 0 })),
   );
   await (
     await entries()
   ).insertMany(
-    rows.map(([playerId, coins], i) => ({
+    rows.map(([playerId, wins], i) => ({
       _id: `${week}:${playerId}`,
       week,
       playerId,
       tier,
       trophies: 100,
-      coins,
+      wins,
       scoredAt: new Date(Date.now() - 86400000 + i),
       joinedAt: new Date(Date.now() - 86400000),
     })),
@@ -146,19 +143,19 @@ async function lastWeek(tier: number, rows: [string, number][]) {
   return { week, bots };
 }
 /** Fire-and-forget league writes land just after the match result; wait for them. */
-async function entryOf(playerId: string, coins = 0) {
+async function entryOf(playerId: string, wins = 0) {
   for (let i = 0; i < 100; i++) {
     const e = await (
       await entries()
     ).findOne({ _id: `${currentWeek().id}:${playerId}` });
-    if (e && e.coins >= coins) return e;
+    if (e && e.wins >= wins) return e;
     await new Promise((r) => setTimeout(r, 30));
   }
   assert.fail(`no league entry for ${playerId}`);
 }
 
 test(
-  "a finished week settles on the player's first request: the top zone goes up with a crate, the bottom down, once",
+  "a finished week settles on the player's first request: the top zone goes up, the bottom down, once",
   skip,
   async () => {
     const [top, low] = [await guestToken(), await guestToken()];
@@ -196,22 +193,15 @@ test(
         );
       }
       const doc = await (await players()).findOne({ _id: topId });
-      assert.deepEqual(
-        doc.crates.map((c: any) => c.tier),
-        ["silver"],
-        "one crate, from Silver's table, however many requests raced",
-      );
       assert.equal(doc.leagueWeek, week);
       const again = await call(top, "/me/league");
-      assert.equal(again.body.last.granted.crate.tier, "silver");
-      assert.equal((await me(top)).crates, 1, "asking again pays nothing");
+      assert.equal(again.body.tier, 2);
 
       const relegated = (await call(low, "/me/league")).body;
       assert.deepEqual(
         [relegated.last.result, relegated.last.rank, relegated.tier],
         ["relegated", 12, 0],
       );
-      assert.equal((await me(low)).crates, 0);
       // The other players' rows are still unsettled; settling is theirs to trigger.
       assert.equal(
         await (
@@ -229,7 +219,7 @@ test(
 );
 
 test(
-  "matchmade online pots join and score this week's league, private rooms do not, and last week settles first",
+  "matchmade online matches join and score this week's league, private rooms do not, and last week settles first",
   skip,
   async () => {
     const [ta, tb] = [await guestToken(), await guestToken()];
@@ -248,14 +238,14 @@ test(
       await meet(a, b);
       b.send({ t: "resign" });
       const [won] = await Promise.all([a.next("end"), b.next("end")]);
-      assert.equal(won.pot, 500);
-      const [ea, eb] = [await entryOf(aId, 500), await entryOf(bId)];
+      assert.ok(won.trophies > 0);
+      const [ea, eb] = [await entryOf(aId, 1), await entryOf(bId)];
       assert.deepEqual(
-        [ea.tier, ea.coins],
-        [1, 500],
+        [ea.tier, ea.wins],
+        [1, 1],
         "promoted, then joined Silver",
       );
-      assert.deepEqual([eb.tier, eb.coins], [0, 0], "a loss still joins");
+      assert.deepEqual([eb.tier, eb.wins], [0, 0], "a loss still joins");
       assert.equal(
         (await (await players()).findOne({ _id: aId })).leagueLast.result,
         "promoted",
@@ -264,21 +254,21 @@ test(
 
       const view = (await call(ta, "/me/league")).body.league;
       assert.equal(view.name, "Silver");
-      assert.equal(view.crate.tier, LEAGUES[1].crate);
       const mine = view.standings.find((s: any) => s.you);
-      assert.deepEqual([mine.coins, mine.name], [500, (await me(ta)).name]);
+      assert.equal(mine.coins, 0);
+      assert.deepEqual([mine.wins, mine.name], [1, (await me(ta)).name]);
       assert.equal((await call(tb, "/me/league")).body.league.name, "Bronze");
 
-      // A private room pays its pot but never counts here.
+      // Private matches leave the standings unchanged.
       a.send({ t: "room", venueId: "heritage" });
       const room = await a.next("room");
       b.send({ t: "join", code: room.code });
       await Promise.all([a.next("match"), b.next("match")]);
       b.send({ t: "resign" });
-      assert.equal((await a.next("end")).pot, 500);
+      await a.next("end");
       await b.next("end");
       await new Promise((r) => setTimeout(r, 400));
-      assert.equal((await entryOf(aId)).coins, 500);
+      assert.equal((await entryOf(aId)).wins, 1);
     } finally {
       a.ws.close();
       b.ws.close();

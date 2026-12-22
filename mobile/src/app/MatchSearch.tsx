@@ -15,7 +15,7 @@ import {
 } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
-import { API, Player, Venue, coinsShort, flag } from "./api";
+import { API, Player, Venue, flag } from "./api";
 import { venueArt } from "./art";
 import { Avatar } from "./avatar";
 import { Press, Pulse, Enter } from "./motion";
@@ -155,9 +155,7 @@ export default function MatchSearch({
       </Enter>
       {venue && (
         <Enter index={1} from={-8}>
-          <Text style={s.title}>
-            {venue.name} · ◉ {coinsShort(venue.entry * 2)}
-          </Text>
+          <Text style={s.title}>{venue.name} · Head-to-head</Text>
         </Enter>
       )}
       {kind === "join" ? (

@@ -1,4 +1,9 @@
-import { World, drill, luckyRing } from "../../mobile/src/physics/engine";
+import {
+  World,
+  drill,
+  luckyRing,
+  dailyTarget,
+} from "../../mobile/src/physics/engine";
 export type Shot = { angle: number; power: number; side: number; top: number };
 /** Strike one shot and run the table until it settles; returns the ticks it took. */
 function play(world: World, shot: Shot) {
@@ -47,10 +52,14 @@ export function verifyReplay(name: string, shots: Shot[], targets: number[]) {
     score: shots.length * 1000000 + ticks,
   };
 }
-/** Lucky Shot: the one shot on the fixed layout, and the ring the cue ball stopped in. */
-export function replayLucky(shot: Shot) {
+export function replayLucky(shot: Shot, day: string) {
   const world = new World(drill("lucky"));
   play(world, shot);
   const cue = world.balls[0];
-  return { x: cue.x, z: cue.z, pocketed: cue.pocketed, ring: luckyRing(cue) };
+  return {
+    x: cue.x,
+    z: cue.z,
+    pocketed: cue.pocketed,
+    ring: luckyRing(cue, dailyTarget(day)),
+  };
 }

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 const base = process.env.TEST_API_URL || "http://127.0.0.1:4000";
-test("venue fees are atomic, level gated, retry safe and forfeit is recorded once", async () => {
+test("free matches are atomic, level gated, retry safe and forfeit is recorded once", async () => {
   let token = "";
   const call = async (path: string, method = "GET", body?: unknown) => {
     const r = await fetch(base + path, {
@@ -33,10 +33,10 @@ test("venue fees are atomic, level gated, retry safe and forfeit is recorded onc
       call("/local-matches/start", "POST", req),
     ]);
     assert.ok(entries.some((r) => r.status === 201));
-    assert.equal((await call("/me")).body.coins, 750);
+    assert.equal((await call("/me")).body.coins, 1000);
     assert.equal(
       (await call("/local-matches/start", "POST", req)).body.player.coins,
-      750,
+      1000,
     );
     assert.equal(
       (
@@ -54,9 +54,9 @@ test("venue fees are atomic, level gated, retry safe and forfeit is recorded onc
     await Promise.all([finish(), finish()]);
     const me = (await call("/me")).body;
     assert.equal(me.stats.localLosses, 1);
-    assert.equal(me.coins, 750);
+    assert.equal(me.coins, 1000);
     assert.equal((await call("/local-matches/active")).body, null);
-    // Exhaust a level-one wallet without allowing negative balances: 750 is three Lagos entries.
+    // Start several consecutive racks without changing the player balance.
     for (let i = 0; i < 3; i++) {
       const r = { venueId: "heritage", requestId: randomUUID() };
       assert.equal((await call("/local-matches/start", "POST", r)).status, 201);
@@ -71,9 +71,9 @@ test("venue fees are atomic, level gated, retry safe and forfeit is recorded onc
           requestId: randomUUID(),
         })
       ).status,
-      409,
+      201,
     );
-    assert.equal((await call("/me")).body.coins, 0);
+    assert.equal((await call("/me")).body.coins, 1000);
   } finally {
     await call("/me", "DELETE", { confirm: "DELETE" });
   }

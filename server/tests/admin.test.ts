@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { passwordHash } from "../src/adminAuth";
 // Administrator tests only seed an explicitly selected isolated QA database.
 test(
-  "administrator sessions, draft isolation, edit conflicts and cash-event activation guard",
+  "administrator sessions, draft isolation, edit conflicts and eligibility checks",
   { skip: !process.env.TEST_MONGODB_DB },
   async () => {
     const dbName = process.env.TEST_MONGODB_DB!;
@@ -151,16 +151,16 @@ test(
         subtitle: "A draft only",
         description: "Isolated QA tournament test fixture",
         level: 5,
-        currency: "USDC",
+        currency: "coins",
         reward: 0,
-        entry: 250,
+        entry: 0,
         placements: [
           { position: 1, amount: 25 },
           { position: 3, amount: 5 },
         ],
         countries: ["US"],
-        prize: "25 USDC first place",
-        rules: ["Eligibility required", "Base USDC only"],
+        prize: "25 coins for first place",
+        rules: ["Eligibility required", "Best score wins"],
         startsAt: new Date().toISOString(),
         endsAt: new Date(Date.now() + 86400000).toISOString(),
       };
@@ -176,7 +176,7 @@ test(
         (
           await call(`/admin/tournaments/${eventId}`, "PATCH", {
             version: 1,
-            data: { ...data, entry: 500 },
+            data: { ...data, maxPlayers: 40 },
           })
         ).status,
         200,

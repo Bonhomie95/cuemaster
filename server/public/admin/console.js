@@ -240,17 +240,16 @@ function edit(event) {
         key === "rules"
           ? value.join("\n")
           : key === "placements"
-            ? (value || []).map((p) => `${p.position}:${p.amount}`).join("\n")
-            : key === "countries"
-              ? (value || []).join(",")
-              : ["startsAt", "endsAt"].includes(key)
-                ? new Date(
-                    new Date(value) -
-                      new Date(value).getTimezoneOffset() * 60000,
-                  )
-                    .toISOString()
-                    .slice(0, 16)
-                : String(value);
+            ? (value || [])
+                .map((p) => `${p.position}:${p.amount}:${p.rubies || 0}`)
+                .join("\n")
+            : ["startsAt", "endsAt"].includes(key)
+              ? new Date(
+                  new Date(value) - new Date(value).getTimezoneOffset() * 60000,
+                )
+                  .toISOString()
+                  .slice(0, 16)
+              : String(value);
     }
   f.hidden = false;
   f.scrollIntoView({ behavior: "smooth" });
@@ -269,9 +268,19 @@ async function loadEvents() {
         node("h3", event.name),
         node(
           "p",
-          `${event.status.toUpperCase()}${event.locked ? " · LOCKED" : ""} · ${event.currency} · level ${event.level} · ${event.entry} coin entry`,
+          `${event.status.toUpperCase()}${event.locked ? " · LOCKED" : ""} · level ${event.level} · ${event.registered}/${event.maxPlayers || "∞"} players`,
         ),
         node("p", event.prize),
+        ...(event.startsAt && event.endsAt
+          ? [
+              node(
+                "p",
+                new Date(event.startsAt).toLocaleString() +
+                  " – " +
+                  new Date(event.endsAt).toLocaleString(),
+              ),
+            ]
+          : []),
       );
       const actions = node("div", "");
       actions.className = "actions";
@@ -298,7 +307,9 @@ async function loadEvents() {
         actions.append(
           button(
             status === "open"
-              ? "Open registration"
+              ? Date.parse(event.startsAt) > Date.now()
+                ? "Publish schedule"
+                : "Open registration"
               : status === "announced"
                 ? "Announce"
                 : "Close event",
@@ -322,6 +333,18 @@ async function loadEvents() {
           );
         }),
       );
+      if (event.status === "closed" && event.placements?.length) {
+        actions.append(
+          button("Retry missing awards", async () => {
+            const result = await call(
+              "/tournaments/" + event.id + "/settle",
+              "POST",
+              {},
+            );
+            message("New awards credited: " + result.paid.length);
+          }),
+        );
+      }
       if (event.status !== "open") {
         const remove = button("Delete", async () => {
           if (
@@ -354,7 +377,7 @@ $("event-form").onsubmit = (e) => {
     const data = {
       ...d,
       level: Number(d.level),
-      entry: Number(d.entry),
+      maxPlayers: Number(d.maxPlayers),
       reward: Number(d.reward),
       rules: d.rules
         .split("\n")
@@ -364,13 +387,14 @@ $("event-form").onsubmit = (e) => {
         .split("\n")
         .filter((s) => s.trim())
         .map((s) => {
-          const [position, amount] = s.split(":").map(Number);
-          return { position, amount };
+          if (!/^\d+:\d+(:\d+)?$/.test(s.trim()))
+            throw Error("Enter each award as place:coins:rubies");
+          const [position, amount, rubies = 0] = s
+            .trim()
+            .split(":")
+            .map(Number);
+          return { position, amount, rubies };
         }),
-      countries: d.countries
-        .split(",")
-        .map((s) => s.trim().toUpperCase())
-        .filter(Boolean),
       startsAt: new Date(d.startsAt).toISOString(),
       endsAt: new Date(d.endsAt).toISOString(),
     };

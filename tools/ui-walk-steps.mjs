@@ -39,11 +39,6 @@ export const walkSteps = [
       await snap(a, "04-profile");
       await a.tap("Home");
     });
-    await check("crates page", async () => {
-      await a.tap("Crates");
-      await a.see("Crates");
-      await a.tap("Home");
-    });
   },
   async ({ a, check, snap, sleep }) => {
     await check("daily streak: claim day 1 once", async () => {
@@ -61,36 +56,26 @@ export const walkSteps = [
         "[...document.querySelectorAll('[aria-label]')].some(e => e.getAttribute('aria-label').startsWith('Next free gift in'))",
       );
     });
-    await check("prize wheel lands and pays", async () => {
-      await a.tap("Spin");
-      await a.tap("Spin the wheel");
-      await sleep(1500);
-      await snap(a, "13-wheel");
-      await a.see("You won", 12000);
-    });
     await check(
-      "lucky shot: the home's daily button opens it, and the free shot pays its ring",
+      "Daily Aim shows the current target and verifies the shot",
       async () => {
         await a.tap("Close daily rewards");
-        // The button routes by what is waiting, so let the day's board load first.
-        await a.see("Day 1");
-        await a.tap("Daily rewards");
-        await a.see("Your free shot is ready");
+        await a.tap("Daily Aim");
+        await a.see("Today’s target");
         await snap(a, "13b-lucky");
         await a.tap("Take the shot");
         await a.see("POWER");
         await sleep(2500);
         // A hint banner, when one shows, would sit in the store screenshot of this table.
         await a.tap("Dismiss message").catch(() => {});
-        // Straight at the centre spot at 8.5% power: the referee's replay stops it in the bullseye.
         await a.eval("__cm.angle = 0; __cm.power = 0.085; __cm.shoot()");
         await sleep(1200);
         await snap(a, "13c-lucky-rolling");
-        await a.see("Bullseye!", 20000);
+        await a.see("Back to daily rewards", 20000);
         await sleep(700);
-        await snap(a, "13d-lucky-bullseye");
+        await snap(a, "13d-lucky-result");
         await a.tap("Back to daily rewards");
-        await a.see("No shots left today");
+        await a.see("Attempt complete");
       },
     );
     await check("missions and the pass", async () => {
@@ -140,11 +125,10 @@ export const walkSteps = [
       await a.tap("Quit match");
       await a.tap("Quit");
       await a.see("Choose your venue");
-      // The far end of the ladder: the high-stakes cities, up to Monaco's billion-coin table.
       await a.eval(
         `[...document.querySelectorAll("div")].filter((d) => d.scrollWidth > d.clientWidth + 200).forEach((d) => (d.scrollLeft = d.scrollWidth))`,
       );
-      await a.see("◉ 2B");
+      await a.see("Monaco");
       await a.tap("Dismiss message"); // the "Match forfeited." toast, for a clean picture
       await sleep(700);
       await snap(a, "06b-venues");
@@ -164,7 +148,7 @@ export const walkSteps = [
       await snap(a, "07-searching");
       await b.tap("Play Online");
       await b.tap(`Enter ${city}`);
-      await a.see("WINNER TAKES");
+      await a.see("ONLINE • 1 VS 1");
       await snap(a, "08-vs-online");
     });
     await check("online: the break plays on both phones", async () => {
@@ -241,7 +225,7 @@ export const walkSteps = [
         await a.tap("Play a player online");
         await a.tap("Enter Lagos");
         await a.see("FINDING AN OPPONENT");
-        await a.see("WINNER TAKES", 14000);
+        await a.see("ONLINE • 1 VS 1", 14000);
         await snap(a, "18-vs-regular");
         await sleep(3600);
         // Break if it is ours, then wait for the regular's own shot to arrive and play out.

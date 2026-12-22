@@ -1,3 +1,4 @@
+import { useDeadline } from "./useDeadline";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -11,27 +12,24 @@ import { LinearGradient } from "expo-linear-gradient";
 import { api, flag } from "./api";
 import { Press, Enter, Pulse, CountUp } from "./motion";
 
-type Crate = { tier: string; name: string };
-/** `GET /me/league`. The server settles last week (tier move, crate) before it answers. */
 type LeagueView = {
   week: { id: number; startsAt: string; endsAt: string };
   tier: number;
   name: string;
   size: number;
-  leagues: { name: string; crate: Crate }[];
+  leagues: { name: string }[];
   league: null | {
     tier: number;
     name: string;
     number: number;
     count: number;
-    crate: Crate;
     promote: number;
     relegate: number;
     standings: {
       rank: number;
       name: string;
       country: string;
-      coins: number;
+      wins: number;
       you: boolean;
     }[];
   };
@@ -43,10 +41,6 @@ type LeagueView = {
     result: "promoted" | "relegated" | "stayed";
     name: string;
     next: string;
-    granted?: {
-      crate: Crate | null;
-      fallback: (Crate & { coins: number }) | null;
-    };
   };
 };
 const TIER = ["#d59a63", "#cfd8dc", "#ffd05b", "#7fd0ff", "#b98cff"];
@@ -63,23 +57,17 @@ function ends(ms: number) {
 /** What last week did, in one sentence. */
 function lastText(l: NonNullable<LeagueView["last"]>) {
   const place = `${ordinal(l.rank)} of ${l.size} in ${l.name}`;
-  const prize = l.granted?.crate
-    ? ` +${l.granted.crate.name}.`
-    : l.granted?.fallback
-      ? ` Slots full: the ${l.granted.fallback.name} paid ${l.granted.fallback.coins.toLocaleString()} coins.`
-      : "";
   if (l.result === "promoted")
     return l.tier > l.from
-      ? `${place}: promoted to ${l.next}!${prize}`
-      : `${place}, the top of the top league.${prize}`;
+      ? `${place}: promoted to ${l.next}!`
+      : `${place}, the top of the top league.`;
   if (l.result === "relegated") return `${place}: down to ${l.next}.`;
   return `${place}: you stay in ${l.next}.`;
 }
 
 /**
  * Weekly leagues: everyone who played online this week, in leagues of up to 50 with similar
- * trophies, ranked by coins won from online pots. The top of each league moves up a tier and wins
- * a crate on Monday, the bottom moves down. Nothing is decided here; the server ranks and settles.
+ * trophies, ranked by public match wins.
  */
 export default function Leagues({ onPlay }: { onPlay: () => void }) {
   const [data, setData] = useState<LeagueView | null>(null);
@@ -87,9 +75,16 @@ export default function Leagues({ onPlay }: { onPlay: () => void }) {
   const [now, setNow] = useState(Date.now());
   const load = () => {
     setError("");
-    api<LeagueView>("/me/league").then(setData, (e) => setError(e.message));
+    api<LeagueView>("/me/league").then(setData, (e) => {
+      setData(null);
+      setError(e.message);
+    });
   };
   useEffect(load, []);
+  useDeadline(data ? Date.parse(data.week.endsAt) : NaN, () => {
+    setNow(Date.now());
+    load();
+  });
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(t);
@@ -203,9 +198,9 @@ export default function Leagues({ onPlay }: { onPlay: () => void }) {
             </Text>
             {mine && (
               <View style={s.mine}>
-                <Text style={s.small}>Your pots</Text>
-                <Feather name="circle" size={11} color="#ffd05b" />
-                <CountUp value={mine.coins} style={s.mineText} />
+                <Text style={s.small}>Your wins</Text>
+                <Feather name="award" size={14} color="#ffcf56" />
+                <CountUp value={mine.wins} style={s.mineText} />
               </View>
             )}
           </View>
@@ -235,8 +230,34 @@ export default function Leagues({ onPlay }: { onPlay: () => void }) {
                     {r.name}
                     {r.you ? " · You" : ""}
                   </Text>
-                  <Feather name="circle" size={11} color="#ffd05b" />
-                  <Text style={s.coins}>{r.coins.toLocaleString()}</Text>
+                  <Feather name="award" size={14} color="#ffcf56" />
+                  <View style={{ width: 62, gap: 3 }}>
+                    <Text style={s.wins}>{r.wins.toLocaleString()}</Text>
+                    <View
+                      style={{
+                        height: 4,
+                        borderRadius: 2,
+                        backgroundColor: "#234355",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <LinearGradient
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        colors={
+                          r.you
+                            ? ["#dc8522", "#ffdd76"]
+                            : ["#158ea6", "#35efc4"]
+                        }
+                        style={{
+                          height: 4,
+                          width: ((100 * r.wins) /
+                            Math.max(1, league.standings[0].wins) +
+                            "%") as any,
+                        }}
+                      />
+                    </View>
+                  </View>
                 </Enter>
               );
             })}
@@ -346,7 +367,7 @@ const s = StyleSheet.create({
   },
   flag: { fontSize: 15 },
   name: { flex: 1, color: "#fffdf3", fontSize: 13, fontWeight: "800" },
-  coins: {
+  wins: {
     minWidth: 52,
     color: "#ffe9a8",
     fontSize: 13,

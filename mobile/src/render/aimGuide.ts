@@ -1,3 +1,4 @@
+import type { Session } from "../game/session";
 import { H, W, R, type Ball } from "../physics/engine";
 import * as det from "../physics/detmath";
 
@@ -32,4 +33,30 @@ export function aimGuide(balls: readonly Ball[], angle: number) {
     hit = undefined;
   }
   return { distance, hit };
+}
+
+/** Evaluate first contact from the current shooter's side, even while an opponent
+ * is swinging onto the shot. Input ownership is separate from guide visibility. */
+export function aimPreview(s: Session) {
+  if (
+    s.running ||
+    s.replaying ||
+    s.placement ||
+    s.gliding ||
+    s.progress.finished ||
+    s.progress.breakChoice
+  )
+    return null;
+  const cue = s.world.balls.find((b) => b.id === 0);
+  if (!cue || cue.pocketed) return null;
+  const { distance, hit } = aimGuide(s.world.balls, s.angle);
+  const warning =
+    hit && s.drill !== "finish"
+      ? s.progress.targetWarning(
+          hit.id,
+          s.isBreakShot,
+          s.world.balls.map((b) => b.id),
+        )
+      : null;
+  return { distance, hit, warning };
 }

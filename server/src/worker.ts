@@ -6,7 +6,7 @@ parentPort!.on("message", (job) => {
   try {
     parentPort!.postMessage({
       result: job.lucky
-        ? replayLucky(job.lucky)
+        ? replayLucky(job.lucky, job.date)
         : job.match
           ? replayMatch(
               job.match.opponent,

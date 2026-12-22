@@ -134,51 +134,27 @@ async function call(
 }
 
 // ------------------------------------------------------------------ listing
-// The 26 s store video (one full match ending on the win, 9 Dec), shown first in every language.
-// A listing written without it loses it, so every listing carries it.
-const VIDEO = "https://www.youtube.com/watch?v=Ur-VcpJ91z4";
+// The previous video depicts retired rewards. Leave it out of the new listing.
 const LISTING = {
   language: LANG,
-  video: VIDEO,
   title: "CueMaster: 3D Pool Billiards",
   shortDescription:
-    "8-ball pool around the world: win your way up to the billion-coin table.",
-  fullDescription: `The world is your table. CueMaster is 3D pool across fourteen real cities, each with its own table, landmark and trick shots. Coins alone do not open the next city: you have to win there first, and the climb ends at a Monaco table where the entry is a billion coins.
+    "Play 3D 8-ball pool online, challenge friends and unlock 14 city tables.",
+  fullDescription: `Play 3D pool across 14 cities, from Lagos to Monaco. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Every match and tournament is free to enter.
 
-THE DAILY SHOT
-One layout for every player in the world each day. Fewest shots wins.
+CONTROL THE CUE
+Drag the cue itself to line up a cut, or use the fine-aim wheel for a small adjustment. Pull back for power and add draw, follow or side spin. Watch the ball catch the cushion or rattle in the jaws, then replay a practice shot in slow motion.
 
-FOURTEEN CITIES, ONE BILLION-COIN TABLE
-London, Paris, Tokyo, Dubai, New York, Cape Town, Rio de Janeiro, Cairo, Mumbai, Rome, Sydney, Lagos, Singapore and Monaco. Each city has its own felt, its own landmark and its own trick shots to learn.
+CLIMB THE CITY LADDER
+Win matches to unlock new tables. Start with classic 8-ball and work up to calling the 8, calling every pocket and playing the 8 into your last pocket. A gold ring marks your choice.
 
-PHYSICS, NOT ANIMATION
-Every shot behaves the way it would on the felt: draw, follow and side spin change each rebound, cushions grip, and a ball struck slightly off line rattles in the jaws. Slow-motion instant replay shows exactly how your best shot went in.
+PLAY WITH FRIENDS
+Share a table code for a private match, play two on one phone or join online matchmaking. The server checks each online shot. When no one is available, a computer opponent can fill the seat. Public wins count toward weekly leagues.
 
-PLAY ONLINE, REFEREED BY THE SERVER
-• 1v1 online: the winner takes the pot, and every shot is ruled on the server, so nobody can cheat their way to a win
-• Invite a friend to a private table with a code or a link
-• Rematch, quick chat and trophies for every win
-• Weekly leagues from Bronze to Diamond: win the most pots by Sunday to move up
+A NEW TARGET EACH DAY
+Daily Aim gives you one shot to stop the cue ball inside the rings. The angle and distance change each day. In Daily Shot, everyone plays the same layout and the fewest shots win. Work on your spin offline or try two trick shots in each city.
 
-PLAY YOUR WAY
-• House rivals that adapt to your form when you want a quick rack
-• 2-player pass & play on one phone
-• Practice drills for cut shots, spin and clearing the table, and free play offline
-
-PROPER 8-BALL RULES
-Groups, fouls, ball in hand and break choices are all here, so a smart safety matters as much as a long pot.
-
-SOMETHING TO WIN EVERY DAY
-Daily login rewards, free coins every four hours, a free spin, the Lucky Shot at the prize rings, three daily missions, the season CueMaster Pass, reward crates for your wins and a piggy bank that fills with every match.
-
-SIMPLE CONTROLS, DEEP GAME
-Drag to aim, set spin with a touch, pull back for power. Easy to pick up, hard to master.
-
-Reward videos are always your choice, and nothing interrupts a rack.
-
-Chalk your cue, pick a city and break.
-
-Optional in-app purchases. Optional reward videos. Coins and rubies are virtual items with no cash value.`,
+Optional in-app purchases and reward videos. Coins and rubies are in-game items with no cash value.`,
 };
 const DETAILS = {
   defaultLanguage: LANG,
@@ -206,13 +182,22 @@ export const PRODUCTS = [
     "rubies.handful",
     0.99,
     "Handful of rubies",
-    "20 rubies to open crates early and keep the spins coming.",
+    "20 rubies for permanent cue unlocks.",
   ],
+  ["rubies.duo", 1.99, "Ruby duo", "42 rubies."],
+  ["rubies.roll", 2.99, "Roll of rubies", "64 rubies."],
   ["rubies.pouch", 4.99, "Pouch of rubies", "110 rubies, with a 10% bonus."],
   ["rubies.chest", 9.99, "Chest of rubies", "240 rubies, with a 20% bonus."],
   ["rubies.vault", 24.99, "Vault of rubies", "650 rubies, with a 30% bonus."],
   ["rubies.hoard", 49.99, "Hoard of rubies", "1,400 rubies, with a 40% bonus."],
-  ["coins.pile", 0.99, "Pile of coins", "2,000 coins for table entries."],
+  [
+    "coins.pile",
+    0.99,
+    "Pile of coins",
+    "2,000 coins for permanent cue unlocks.",
+  ],
+  ["coins.duo", 1.99, "Coin duo", "4,200 coins."],
+  ["coins.roll", 2.99, "Roll of coins", "6,400 coins."],
   ["coins.stack", 4.99, "Stack of coins", "11,000 coins, with a 10% bonus."],
   ["coins.bag", 9.99, "Bag of coins", "24,000 coins, with a 20% bonus."],
   ["coins.vault", 24.99, "Vault of coins", "65,000 coins, with a 30% bonus."],
@@ -272,7 +257,7 @@ if (!args.includes("--products-only")) {
       releaseNotes: [
         {
           language: LANG,
-          text: "First release: real-physics 8-ball, online 1v1, fourteen city venues around the world, daily rewards.",
+          text: "Drag the cue to aim, fine-tune softer shots and watch balls drop into the pocket. Try a different Daily Aim target every day. Matches and tournaments are free to enter across 14 cities.",
         },
       ],
     };
@@ -309,7 +294,6 @@ async function pushText(E) {
   for (const [language, text] of Object.entries(TRANSLATIONS))
     await call("PUT", `${E}/listings/${language}`, {
       language,
-      video: VIDEO,
       ...text,
     });
   console.log("listings ok:", LANG, ...Object.keys(TRANSLATIONS));

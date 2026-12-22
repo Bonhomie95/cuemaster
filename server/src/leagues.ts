@@ -1,32 +1,17 @@
 import type { Express, RequestHandler } from "express";
 import type { Db } from "mongodb";
 import { currentWeek } from "./season";
-import { grant, publicReward, type CrateTier } from "./daily";
 
 /**
  * Weekly leagues.
  *
  * A player joins the week's league with their first finished online match, at their tier and
  * with their trophies as they stand then. Each tier's players for the week are cut into leagues
- * of up to 50, ordered by those trophies, and ranked inside their league by coins won from
- * online pots this week. When the week ends (Monday 00:00 UTC) the top fifth of a league, ten in
- * a full one, move up a tier and earn a crate; the bottom fifth, ten in a full one, drop a tier.
- *
- * Settling is lazy and per player: a finished week is settled on that player's first request
- * after it ends (opening the league, or their next online result), with no scheduled job. A
- * finished week's entries never change again, so every player computes the same table; the tier
- * change and the crate land in one write keyed on the week, so a repeated or concurrent request
- * settles nothing twice.
- *
- * Private rooms count for nothing here: a friend you pick is the easiest pot to arrange.
+ * of up to 50. Only public wins count. Ties go to the first to achieve the score.
  */
-export const LEAGUES: { name: string; crate: CrateTier }[] = [
-  { name: "Bronze", crate: "club" },
-  { name: "Silver", crate: "silver" },
-  { name: "Gold", crate: "gold" },
-  { name: "Platinum", crate: "champion" },
-  { name: "Diamond", crate: "master" },
-];
+export const LEAGUES = ["Bronze", "Silver", "Gold", "Platinum", "Diamond"].map(
+  (name) => ({ name }),
+);
 export const LEAGUE_SIZE = 50;
 /** A full league moves its top ten up and its bottom ten down; a smaller one a fifth each way. */
 export const zones = (size: number) => ({
@@ -37,7 +22,7 @@ export const zones = (size: number) => ({
 type Entry = {
   playerId: string;
   trophies: number;
-  coins: number;
+  wins: number;
   scoredAt: Date;
 };
 const byId = (a: Entry, b: Entry) =>
@@ -45,7 +30,7 @@ const byId = (a: Entry, b: Entry) =>
 
 /**
  * The league `playerId` plays in: their tier's entries for the week ordered by trophies, cut
- * into the fewest even-sized leagues of up to 50, then ranked by coins won, first to score
+ * into the fewest even-sized leagues of up to 50, then ranked by wins, first to score
  * ahead on a tie.
  */
 export function leagueOf(tier: Entry[], playerId: string) {
@@ -58,7 +43,10 @@ export function leagueOf(tier: Entry[], playerId: string) {
   const standings = sorted
     .filter((_, i) => groupAt(i) === group)
     .sort(
-      (a, b) => b.coins - a.coins || +a.scoredAt - +b.scoredAt || byId(a, b),
+      (a, b) =>
+        (b.wins ?? 0) - (a.wins ?? 0) ||
+        +a.scoredAt - +b.scoredAt ||
+        byId(a, b),
     );
   return { group, groups, standings };
 }
@@ -68,19 +56,17 @@ export function outcome(
   rank: number,
   size: number,
   tier: number,
-  coins: number,
+  wins: number,
 ) {
   const z = zones(size);
-  // Going up takes at least one pot won; the top league keeps its crate with nowhere higher.
-  if (rank < z.promote && coins > 0)
+  if (rank < z.promote && wins > 0)
     return {
       result: "promoted",
       tier: Math.min(LEAGUES.length - 1, tier + 1),
-      crate: LEAGUES[tier].crate,
     };
   if (rank >= size - z.relegate && tier > 0)
-    return { result: "relegated", tier: tier - 1, crate: null };
-  return { result: "stayed", tier, crate: null };
+    return { result: "relegated", tier: tier - 1 };
+  return { result: "stayed", tier };
 }
 
 const entriesOf = (db: Db) => db.collection<any>("leagueEntries");
@@ -110,7 +96,7 @@ function tierOfWeek(db: Db, week: number, tier: number) {
     entriesOf(db)
       .find(
         { week, tier },
-        { projection: { playerId: 1, trophies: 1, coins: 1, scoredAt: 1 } },
+        { projection: { playerId: 1, trophies: 1, wins: 1, scoredAt: 1 } },
       )
       .toArray() as Promise<Entry[]>
   ).then((r) => r.sort((a, b) => b.trophies - a.trophies || byId(a, b)));
@@ -139,21 +125,19 @@ export async function settleLeague(
       playerId,
     );
     const rank = standings.findIndex((e) => e.playerId === playerId);
-    const o = outcome(rank, standings.length, entry.tier, entry.coins);
-    const { stages, paid } = grant(o.crate ? { crate: o.crate } : {});
+    const o = outcome(rank, standings.length, entry.tier, entry.wins);
     const last = {
       week: entry.week,
       from: entry.tier,
       tier: o.tier,
       rank: rank + 1,
       size: standings.length,
-      coins: entry.coins,
+      wins: entry.wins ?? 0,
       result: o.result,
     };
-    const updated = await users.findOneAndUpdate(
+    await users.findOneAndUpdate(
       { _id: playerId, leagueWeek: { $not: { $gte: entry.week } } },
       [
-        ...stages,
         {
           $set: {
             leagueTier: o.tier,
@@ -164,12 +148,6 @@ export async function settleLeague(
       ],
       { returnDocument: "after" },
     );
-    // Display only: whether the crate found a slot, read back from the write that paid it.
-    if (updated && o.crate)
-      await users.updateOne(
-        { _id: playerId, "leagueLast.week": entry.week },
-        { $set: { "leagueLast.granted": paid(updated) } },
-      );
     await entriesOf(db).updateOne(
       { _id: entry._id },
       { $set: { result: o.result } },
@@ -181,7 +159,7 @@ export async function settleLeague(
  * Count a finished matchmade online match toward this week's league: the first one joins it.
  * Fire-and-forget like `track()`; called once per player by the write that settled the match.
  */
-export async function recordLeague(db: Db, playerId: string, coins: number) {
+export async function recordLeague(db: Db, playerId: string, wins: number) {
   try {
     const week = currentWeek().id;
     // Last week first, so a promotion decides the tier this week is played in.
@@ -203,9 +181,9 @@ export async function recordLeague(db: Db, playerId: string, coins: number) {
     };
     await entriesOf(db).updateOne(
       { _id: `${week}:${playerId}` },
-      coins > 0
-        ? { $setOnInsert: join, $inc: { coins }, $set: { scoredAt: now } }
-        : { $setOnInsert: { ...join, coins: 0, scoredAt: now } },
+      wins > 0
+        ? { $setOnInsert: join, $inc: { wins }, $set: { scoredAt: now } }
+        : { $setOnInsert: { ...join, wins: 0, scoredAt: now } },
       { upsert: true },
     );
   } catch (e) {
@@ -221,8 +199,6 @@ export function installLeagues(app: Express, db: Db, required: RequestHandler) {
   void entriesOf(db)
     .createIndex({ playerId: 1, week: 1 })
     .catch(() => {});
-  const crate = (tier: number) =>
-    publicReward({ crate: LEAGUES[tier].crate }).crate;
 
   app.get("/me/league", required, async (req: any, res) => {
     const week = currentWeek();
@@ -231,7 +207,7 @@ export function installLeagues(app: Express, db: Db, required: RequestHandler) {
     const entry = await entriesOf(db).findOne({ _id: `${week.id}:${u._id}` });
     let league = null;
     if (entry) {
-      // The cached tier may predate this player's latest pot, or their joining at all.
+      // The cached tier may predate this player's latest win, or their joining at all.
       const rows = (await tierOfWeek(db, week.id, entry.tier)).filter(
         (e) => e.playerId !== u._id,
       );
@@ -252,7 +228,6 @@ export function installLeagues(app: Express, db: Db, required: RequestHandler) {
         name: LEAGUES[entry.tier].name,
         number: group + 1,
         count: groups,
-        crate: crate(entry.tier),
         ...zones(standings.length),
         standings: standings.map((e, i) => {
           const p = people.get(e.playerId);
@@ -262,7 +237,9 @@ export function installLeagues(app: Express, db: Db, required: RequestHandler) {
             rank: i + 1,
             name: shown ? p.name : "Player",
             country: shown ? p.country || "" : "",
-            coins: e.coins,
+            wins: e.wins ?? 0,
+            // Old builds format the retired balance column unconditionally.
+            ...(req.get("X-CueMaster-Competition") ? {} : { coins: 0 }),
             you: e.playerId === u._id,
           };
         }),
@@ -274,7 +251,7 @@ export function installLeagues(app: Express, db: Db, required: RequestHandler) {
       tier,
       name: LEAGUES[tier].name,
       size: LEAGUE_SIZE,
-      leagues: LEAGUES.map((l, i) => ({ name: l.name, crate: crate(i) })),
+      leagues: LEAGUES,
       league,
       last: u.leagueLast
         ? {

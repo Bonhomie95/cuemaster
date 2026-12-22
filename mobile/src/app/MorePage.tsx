@@ -16,7 +16,6 @@ export type MoreTarget =
   | "practice"
   | "tables"
   | "cues"
-  | "rewards"
   | "settings"
   | "help";
 
@@ -80,15 +79,6 @@ export default function MorePage({
       detail: "Drills, trick shots, Daily Shot",
       icon: "target",
       accent: "#b98cff",
-    },
-    {
-      id: "rewards",
-      title: "Crates",
-      detail: player.crates
-        ? `${player.crates} waiting to open`
-        : "Win matches to fill your slots",
-      art: icons.crate.gold,
-      accent: "#ffb82e",
     },
     {
       id: "tables",

@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Wallet } from "ethers";
 import { eventInput, eventIsOpen } from "../src/platform";
 const base = process.env.TEST_API_URL || "http://127.0.0.1:4000";
 const draft = {
@@ -8,17 +7,17 @@ const draft = {
   subtitle: "Verified challenge",
   description: "A server verified test competition.",
   level: 1,
-  currency: "USDC",
+  currency: "coins",
   reward: 0,
-  entry: 100,
+  entry: 0,
   placements: [{ position: 1, amount: 25 }],
   countries: ["US"],
-  prize: "25 USDC to first place",
+  prize: "25 coins to first place",
   rules: ["Adults only", "Eligibility required"],
   startsAt: new Date().toISOString(),
   endsAt: new Date(Date.now() + 86400000).toISOString(),
 };
-test("tournament schema rejects duplicate ranks, invalid money precision and reversed dates", () => {
+test("tournaments validate capacity, free entry, ranks, integer awards and dates", () => {
   assert.ok(eventInput.safeParse(draft).success);
   assert.equal(
     eventInput.safeParse({
@@ -66,75 +65,24 @@ test("tournament schema rejects duplicate ranks, invalid money precision and rev
     true,
   );
 });
-test("wallet ownership proof is account bound, single use, network constrained; players cannot administer", async () => {
-  let token = "";
-  const call = async (path: string, method = "GET", body?: unknown) => {
-    const r = await fetch(base + path, {
-      method,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: r.status, body: r.status === 204 ? null : await r.json() };
-  };
-  token = (await call("/auth/guest", "POST", { adultConfirmed: true })).body
-    .token;
-  try {
-    assert.equal((await call("/admin/overview")).status, 401);
-    assert.equal((await call("/admin/tournaments", "POST", draft)).status, 401);
-    assert.equal((await call("/me/usdc")).body.payoutsEnabled, false);
-    assert.equal(
-      (
-        await call("/me/usdc", "PUT", {
-          network: "tron",
-          address: "Tinvalid",
-          acknowledgeNetwork: true,
-        })
-      ).status,
-      400,
-    );
-    const wallet = Wallet.createRandom(),
-      other = Wallet.createRandom();
-    assert.equal(
-      (
-        await call("/me/usdc", "PUT", {
-          network: "base",
-          address: wallet.address,
-          acknowledgeNetwork: true,
-        })
-      ).status,
-      200,
-    );
-    const challenge = (await call("/me/usdc/challenge", "POST")).body;
-    assert.equal(
-      (
-        await call("/me/usdc/verify", "POST", {
-          id: challenge.id,
-          signature: await other.signMessage(challenge.message),
-        })
-      ).status,
-      400,
-    );
-    const proof = {
-      id: challenge.id,
-      signature: await wallet.signMessage(challenge.message),
-    };
-    assert.equal((await call("/me/usdc/verify", "POST", proof)).status, 200);
-    assert.equal((await call("/me/usdc")).body.wallet.verified, true);
-    assert.equal((await call("/me/usdc/verify", "POST", proof)).status, 400);
-    await call("/me/usdc", "PUT", {
-      network: "base",
-      address: other.address,
-      acknowledgeNetwork: true,
-    });
-    assert.equal((await call("/me/usdc")).body.wallet.verified, false);
-    assert.equal((await call("/me/usdc", "DELETE")).status, 204);
-    assert.equal((await call("/me/usdc")).body.wallet, null);
-  } finally {
-    await call("/me", "DELETE", { confirm: "DELETE" });
-  }
+test("free tournaments respect deadlines and locks", () => {
+  const open = { ...draft, status: "open", countries: [] };
+  assert.equal(eventIsOpen(open), true);
+  for (const change of [
+    { locked: true },
+    { entry: 1 },
+    { status: "draft" },
+    { startsAt: draft.endsAt },
+    { endsAt: draft.startsAt },
+  ])
+    assert.equal(eventIsOpen({ ...open, ...change }), false);
+  for (const change of [
+    { maxPlayers: 1 },
+    { maxPlayers: 1001 },
+    { entry: 1 },
+    { maxPlayers: 2, placements: [{ position: 3, amount: 0, rubies: 5 }] },
+  ])
+    assert.equal(eventInput.safeParse({ ...draft, ...change }).success, false);
 });
 test("blocking removes another player from ranking and can be undone", async () => {
   const request = async (

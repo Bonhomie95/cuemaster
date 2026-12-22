@@ -84,8 +84,6 @@ export default function Shop({
       setBuying("");
     }
   };
-  // A player short of an entry fee can always earn a little, which also makes the shop the
-  // place to look when coins run out, rather than a dead end.
   const freeCoins = async () => {
     if (buying) return;
     setBuying("video");
@@ -232,7 +230,7 @@ export default function Shop({
             <Text style={s.empty}>
               {tab === "rubies"
                 ? "Rubies come from daily rewards and the pass."
-                : "Win matches and collect daily rewards for more coins."}
+                : "Complete drills and collect daily rewards for more coins."}
             </Text>
           )}
         </ScrollView>

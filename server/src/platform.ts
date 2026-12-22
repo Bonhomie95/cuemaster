@@ -1,4 +1,3 @@
-import { installUsdc } from "./usdc";
 import { installAdminAuth, passwordHash } from "./adminAuth";
 import { revokeAppleToken } from "./appleTokens";
 import { randomUUID, randomBytes } from "node:crypto";
@@ -14,9 +13,10 @@ export const eventInput = z
     subtitle: z.string().trim().min(3).max(100),
     description: z.string().trim().min(10).max(2000),
     level: z.number().int().min(1).max(100),
-    currency: z.enum(["coins", "USDC"]),
+    currency: z.literal("coins").default("coins"),
     reward: z.number().int().min(0).max(10000),
-    entry: z.number().int().min(0).max(1000000).default(0),
+    entry: z.literal(0).default(0),
+    maxPlayers: z.number().int().min(2).max(1000).default(64),
     // Any drill the referee can replay; the city packs make weekly rotation free.
     drill: z
       .string()
@@ -27,7 +27,8 @@ export const eventInput = z
         z
           .object({
             position: z.number().int().min(1).max(1000),
-            amount: z.number().positive().max(1000000),
+            amount: z.number().int().min(0).max(1000000).default(0),
+            rubies: z.number().int().min(0).max(10000).default(0),
           })
           .strict(),
       )
@@ -58,16 +59,15 @@ export const eventInput = z
   )
   .refine(
     (v) =>
-      v.placements.every((p) =>
-        v.currency === "coins"
-          ? Number.isInteger(p.amount)
-          : /^\d+(\.\d{1,6})?$/.test(String(p.amount)),
+      v.placements.every(
+        (p) => p.position <= v.maxPlayers && (p.amount > 0 || p.rubies > 0),
       ),
-    "Use whole coins or at most six decimal places for USDC",
+    "Each place needs an award and must fit the player limit",
   );
 export function publicEvent(e: any) {
-  const { _id, history, createdBy, updatedBy, ...publicFields } = e;
-  return publicFields;
+  const { _id, history, createdBy, updatedBy, participants, ...publicFields } =
+    e;
+  return { ...publicFields, registered: participants?.length ?? 0 };
 }
 export function eventIsOpen(e: any, now = Date.now()) {
   return (
@@ -76,8 +76,7 @@ export function eventIsOpen(e: any, now = Date.now()) {
     // An administrator can lock an open event to freeze entries and submissions without
     // closing it, which would settle prizes.
     !e.locked &&
-    // Coins are virtual items. USDC would be a real-currency payout, which needs eligibility
-    // and settlement that do not exist; country lists imply the same. Both stay closed.
+    !e.entry &&
     e.currency === "coins" &&
     !e.countries?.length &&
     (!e.startsAt || Date.parse(e.startsAt) <= now) &&
@@ -102,6 +101,9 @@ export async function deletePlayer(db: Db, id: string) {
     db.collection("practiceTickets").deleteMany({ playerId: id }),
     db.collection("walletChallenges").deleteMany({ playerId: id }),
     db.collection("entries").deleteMany({ playerId: id }),
+    db
+      .collection<any>("tournaments")
+      .updateMany({ participants: id }, { $pull: { participants: id } as any }),
     db.collection("leagueEntries").deleteMany({ playerId: id }),
     db
       .collection("reports")
@@ -309,7 +311,6 @@ export function installPlatform(
     );
     res.status(204).end();
   });
-  installUsdc(app, db, required);
   // The house players are the club's own regulars, not people.
   const people = { house: { $ne: true } };
   const records = db.collection<any>("liveMatches");
@@ -364,14 +365,17 @@ export function installPlatform(
       players: await users.countDocuments(people),
       tournaments: await events.countDocuments(),
       openReports: await reports.countDocuments({ status: "open" }),
-      payoutsEnabled: false,
     }),
   );
   app.get("/admin/tournaments", staffRequired, admin, async (_req, res) =>
     res.json(
-      (await events.find({}).sort({ createdAt: -1 }).limit(100).toArray()).map(
-        publicEvent,
-      ),
+      (
+        await events
+          .find({ currency: "coins", entry: { $in: [0, null] } })
+          .sort({ createdAt: -1 })
+          .limit(100)
+          .toArray()
+      ).map(publicEvent),
     ),
   );
   app.post(
@@ -385,7 +389,7 @@ export function installPlatform(
       const event = {
         ...data,
         id,
-        kind: data.currency === "USDC" ? "crypto" : "coins",
+        kind: "coins",
         status: "draft",
         targets: drillTargets[data.drill],
         version: 1,
@@ -412,7 +416,7 @@ export function installPlatform(
           $set: {
             ...data.data,
             targets: drillTargets[data.data.drill],
-            kind: data.data.currency === "USDC" ? "crypto" : "coins",
+            kind: "coins",
             updatedBy: req.player._id,
           },
           $inc: { version: 1 },
@@ -462,12 +466,13 @@ export function installPlatform(
       if (
         status === "open" &&
         (event.currency !== "coins" ||
+          event.entry ||
           event.countries?.length ||
           !(event.drill in drillTargets))
       )
         return res.status(409).json({
           error:
-            "Only coin competitions can open. USDC prizes and country restrictions need eligibility and payout setup that is not in place.",
+            "Only free competitions with supported drills and open eligibility can be published.",
         });
       if (
         status === "open" &&
@@ -539,14 +544,18 @@ export function installPlatform(
    * running this twice — or resuming after a crash — pays every winner exactly once.
    */
   async function settle(event: any, actor: string) {
-    if (event.currency !== "coins" || !(event.placements || []).length)
+    if (
+      event.entry ||
+      event.currency !== "coins" ||
+      !(event.placements || []).length
+    )
       return { paid: [], skipped: "No coin placements to pay." };
     // Suspended players are hidden from the public board, so they must not be paid from it
     // either: banning a cheater before settlement has to actually cost them the prize.
     const ranked = await entries
       .aggregate([
         { $match: { eventId: event.id, score: { $exists: true } } },
-        { $sort: { score: 1, submittedAt: 1 } },
+        { $sort: { score: 1, submittedAt: 1, playerId: 1 } },
         {
           $lookup: {
             from: "players",
@@ -561,20 +570,33 @@ export function installPlatform(
         { $project: { playerId: 1 } },
       ])
       .toArray();
-    const paid: { playerId: string; position: number; coins: number }[] = [];
+    const paid: {
+      playerId: string;
+      position: number;
+      coins: number;
+      rubies: number;
+    }[] = [];
     for (const [index, entry] of ranked.entries()) {
       const coins = placementFor(event, index + 1);
-      if (coins <= 0) continue;
+      const rubies =
+        event.placements.find((p: any) => p.position === index + 1)?.rubies ??
+        0;
+      if (!coins && !rubies) continue;
       const key = `prize:${event.id}`;
       const credited = await users.findOneAndUpdate(
         { _id: entry.playerId, completed: { $ne: key } },
         {
           $addToSet: { completed: key },
-          $inc: { coins, "stats.coinsWon": coins },
+          $inc: { coins, rubies, "stats.coinsWon": coins },
         },
       );
       if (credited)
-        paid.push({ playerId: entry.playerId, position: index + 1, coins });
+        paid.push({
+          playerId: entry.playerId,
+          position: index + 1,
+          coins,
+          rubies,
+        });
     }
     await audit.insertOne({
       _id: randomUUID(),

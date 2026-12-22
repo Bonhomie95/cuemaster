@@ -554,7 +554,7 @@ landmarks[13] = [
 /**
  * One living light per city, in landmark coordinates: Lagos bridge lamps, Paris beacon,
  * Tokyo lantern, Dubai spire, New York windows, then the cable cars, capstones, domes and masts
- * of the high-stakes cities. London keeps its clock hand.
+ * of the advanced cities. London keeps its clock hand.
  */
 const beacons: Record<number, { at: [number, number]; period: number }[]> = {
   0: [
@@ -645,7 +645,7 @@ export default function CityInlay({ city }: { city: number }) {
         <meshBasicMaterial
           color="#03131c"
           transparent
-          opacity={0.5}
+          opacity={0.16}
           depthWrite={false}
         />
       </mesh>
@@ -655,7 +655,10 @@ export default function CityInlay({ city }: { city: number }) {
           metalness={0.55}
           roughness={0.34}
           emissive={color}
-          emissiveIntensity={0.1}
+          emissiveIntensity={0.04}
+          transparent
+          opacity={0.27}
+          depthWrite={false}
         />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}>

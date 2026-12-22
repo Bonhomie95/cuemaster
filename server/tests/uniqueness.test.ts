@@ -152,7 +152,6 @@ test("daily shot, replay XP, leader ghosts and verified CPU wins", async () => {
     });
     assert.equal(unfinished.status, 200, JSON.stringify(unfinished.body));
     assert.equal(unfinished.body.verified, false);
-    assert.equal(unfinished.body.crate, null);
     assert.equal(unfinished.body.match.status, "lost");
   } finally {
     await call("/me", "DELETE", { confirm: "DELETE" });

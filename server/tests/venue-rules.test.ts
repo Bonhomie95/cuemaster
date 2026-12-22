@@ -7,6 +7,7 @@ import { playCpuMatch } from "./playCpu";
 const base = process.env.TEST_API_URL || "http://127.0.0.1:4000";
 
 async function players() {
+  assert.match(process.env.TEST_MONGODB_DB!, /_qa$/);
   const mongo = await new MongoClient(
     process.env.TEST_MONGODB_URI || "mongodb://127.0.0.1:27028",
   ).connect();
@@ -17,12 +18,12 @@ async function players() {
       .collection<any>("players"),
   };
 }
-/** A guest who has earned Paris (Call the 8): level 3, two London wins and coins to enter. */
+/** A guest who has earned Paris (Call the 8): level 3 and two London wins. */
 async function parisRegular(db: Awaited<ReturnType<typeof players>>) {
   const token = await guestToken();
   await db.players.updateOne(
     { _id: (await me(token)).id },
-    { $set: { xp: 200, "venueWins.riviera": 2, coins: 20_000 } },
+    { $set: { xp: 200, "venueWins.riviera": 2, coins: 0 } },
   );
   return token;
 }
@@ -97,28 +98,29 @@ test("a computer match at a rules venue records the tier and verifies a rack wit
     await call(`/local-matches/${old.match.id}/finish`, "POST", {
       outcome: "lost",
     });
-    let verified = false;
-    for (let i = 0; i < 6 && !verified; i++) {
-      const { match } = await start(4);
-      assert.equal(
-        match.rules,
-        1,
-        "the table's tier, capped by what the app plays",
-      );
-      const played = playCpuMatch(match.opponent, match.seed, match.rules);
-      const result = await call(`/local-matches/${match.id}/finish`, "POST", {
-        outcome: played.winner === 0 ? "won" : "lost",
-        actions: played.actions,
-      });
-      if (played.winner !== 0) continue;
-      assert.ok(
-        played.actions.some((a: any) => a.pocket !== undefined),
-        "the winning 8 was called",
-      );
-      assert.ok(result.verified, "the referee replays it under the same rules");
-      verified = true;
-    }
-    assert.ok(verified, "the planner won a rack within six tries");
+    const { match } = await start(4);
+    assert.equal(match.rules, 1, "the table caps the client's rules tier");
+    // Random opponents can lose by scratching on the 8 without the player
+    // ever making a call. This fixture ends on the player's own called 8.
+    const seed = 2;
+    const opponent = { ...match.opponent, skill: 0.62, style: "safe" };
+    const pinned = await db.players.updateOne(
+      { _id: (await me(token)).id, "localMatch.id": match.id },
+      { $set: { "localMatch.seed": seed, "localMatch.opponent": opponent } },
+    );
+    assert.equal(pinned.matchedCount, 1);
+    const played = playCpuMatch(opponent, seed, match.rules);
+    assert.equal(played.winner, 0);
+    const finalAction = played.actions.at(-1);
+    assert.ok(
+      finalAction?.t === "shot" && finalAction.pocket === 3,
+      "the final shot called the bottom left pocket",
+    );
+    const result = await call(`/local-matches/${match.id}/finish`, "POST", {
+      outcome: "won",
+      actions: played.actions,
+    });
+    assert.ok(result.verified, "the referee replays it under the same rules");
   } finally {
     await call("/me", "DELETE", { confirm: "DELETE" });
     await db.mongo.close();

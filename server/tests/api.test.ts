@@ -16,6 +16,7 @@ test("MongoDB account, locks, rewards, event scores and account lifecycle", asyn
     return { status: r.status, body: r.status === 204 ? null : await r.json() };
   };
   assert.equal((await call("/health")).body.database, "mongodb");
+  assert.equal((await call("/config")).body.competitionVersion, 2);
   assert.equal((await call("/me")).status, 401);
   assert.equal(
     (await call("/auth/guest", "POST", { adultConfirmed: false })).status,
@@ -101,19 +102,10 @@ test("MongoDB account, locks, rewards, event scores and account lifecycle", asyn
         .selectedTable,
       "riviera",
     );
-    assert.equal(
-      (
-        await call("/tournaments/masters-usdc/enter", "POST", {
-          acceptRules: true,
-        })
-      ).status,
-      409,
-    );
-    // Players are shown only events that run: no "coming soon" cards, no USDC prize event.
     const listed = (await call("/catalog")).body.tournaments;
     assert.ok(listed.some((t: any) => t.id === "precision-preseason"));
     assert.ok(
-      !listed.some((t: any) => t.status === "announced" || t.kind === "crypto"),
+      !listed.some((t: any) => t.status === "announced" || t.entry > 0),
     );
     assert.equal(
       (
@@ -159,5 +151,6 @@ test("MongoDB account, locks, rewards, event scores and account lifecycle", asyn
       204,
     );
   }
+  assert.equal((await call("/config")).body.competitionVersion, 2);
   assert.equal((await call("/me")).status, 401);
 });

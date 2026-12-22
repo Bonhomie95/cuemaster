@@ -241,7 +241,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function guest(base: string) {
+async function guest(base: string, current = true) {
   const created = await (
     await fetch(base + "/auth/guest", {
       method: "POST",
@@ -255,6 +255,7 @@ async function guest(base: string) {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${created.token}`,
+        ...(current ? { "X-CueMaster-Competition": "2" } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     }).then(async (r) => ({
@@ -308,6 +309,26 @@ test("STORE_BILLING switches platforms on, and Android also needs the Play servi
     if (GOOGLE_PLAY_SERVICE_ACCOUNT === undefined)
       delete process.env.GOOGLE_PLAY_SERVICE_ACCOUNT;
     else process.env.GOOGLE_PLAY_SERVICE_ACCOUNT = GOOGLE_PLAY_SERVICE_ACCOUNT;
+  }
+});
+
+test("new packs only reach clients that check store availability", async () => {
+  for (const current of [true, false]) {
+    const call = await guest(pinned, current);
+    try {
+      const items = (await call("/store")).body.products;
+      assert.equal(items.length, current ? 16 : 12);
+      assert.equal(
+        items.some((p: any) => p.id === "rubies.duo"),
+        current,
+      );
+      assert.equal(
+        items.some((p: any) => p.id === "coins.roll"),
+        current,
+      );
+    } finally {
+      await call("/me", "DELETE", { confirm: "DELETE" });
+    }
   }
 });
 
@@ -523,7 +544,7 @@ test("iOS: breaking the piggy bank pays what it holds right then, once, and empt
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.equal(first.body.credited, true);
   assert.deepEqual(first.body.grants, { coins: bank.coins });
-  assert.equal(first.body.player.coins, 1000 - 2 * 250 + bank.coins);
+  assert.equal(first.body.player.coins, 1000 + bank.coins);
   assert.equal((await call("/store")).body.piggy.coins, 0);
   const replay = await claim(paid);
   assert.equal(replay.body.credited, false, "a replay breaks nothing twice");

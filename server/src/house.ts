@@ -33,7 +33,7 @@ export const HOUSE = {
   rematchOffer: 0.3,
   rematchAccept: 0.65,
   leaveAfterMs: [8_000, 14_000] as const,
-  /** When a house player speaks up: the same odds as the computer on the phone. */
+  /** Use the same chat frequency as the computer on the phone. */
   emote: RIVAL_CHAT,
 };
 /**
@@ -184,7 +184,6 @@ export const houseId = (slug: string) => {
     .digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
-const COINS = 200_000;
 
 /** Create any house account that is missing. Existing ones keep the record they have built. */
 export async function ensureHouse(db: Db) {
@@ -206,7 +205,6 @@ export async function ensureHouse(db: Db) {
               xp: r.xp,
               trophies: r.trophies,
               rubies: 0,
-              crates: [],
               completed: [],
               selectedTable:
                 venues
@@ -226,11 +224,8 @@ export async function ensureHouse(db: Db) {
                 onlineMatches: played,
                 onlineWins: wins,
                 onlineLosses: played - wins,
-                coinsWon: wins * 180,
               },
             },
-            // Entries are charged like anyone's; the balance is simply never allowed to run dry.
-            $max: { coins: COINS },
           },
           upsert: true,
         },

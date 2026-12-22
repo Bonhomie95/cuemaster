@@ -674,7 +674,7 @@ const cityDrills: Record<string, Ball[]> = {
   ],
   // Monaco: grand prix — the 1 rides the far end rail.
   "monaco-1": [ball(0, -H / 2, 0.1), ball(1, H - 2.5 * R, W / 2)],
-  // Monaco: high roller — five pots round the 8.
+  // Monaco: harbour run — five pots round the 8.
   "monaco-2": [
     ball(0, -H / 2, 0),
     ball(8, 0, 0),
@@ -686,17 +686,19 @@ const cityDrills: Record<string, Ball[]> = {
   ],
 };
 export const cityDrillNames = Object.keys(cityDrills);
-/**
- * Lucky Shot: the cue ball alone on the head spot, prize rings round the centre spot, innermost
- * first, in metres. The table draws its rings from these numbers and the server judges by them.
- * Straight on, the bullseye takes about 8.5% power; each 1% moves the stop by ~14 cm. The outer
- * ring stops short of the city inlay round the foot spot.
- */
+/** The daily drill uses a common UTC target for every player. Alternate near and far
+ * zones so both aim and required stopping distance change at midnight. */
+export function dailyTarget(date: string) {
+  const day = Math.floor(Date.parse(date) / 86400000);
+  const x = (day % 2 ? -0.11 : 0.3) + ((day * 31) % 19) * 0.014;
+  const z = (day % 4 < 2 ? 1 : -1) * (0.095 + ((day * 23) % 17) * 0.01);
+  return { x, z };
+}
 export const LUCKY = { x: 0, z: 0, rings: [0.06, 0.13, 0.22, 0.33] };
 /** The ring the cue ball came to rest in, innermost first; -1 off the rings or in a pocket. */
-export function luckyRing(b: Ball) {
+export function luckyRing(b: Ball, target: { x: number; z: number } = LUCKY) {
   if (b.pocketed) return -1;
-  const d = det.hypot(b.x - LUCKY.x, b.z - LUCKY.z);
+  const d = det.hypot(b.x - target.x, b.z - target.z);
   return LUCKY.rings.findIndex((r) => d <= r);
 }
 export function drill(name: string): Ball[] {

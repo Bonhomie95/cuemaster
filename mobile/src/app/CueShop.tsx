@@ -12,14 +12,15 @@ export default function CueShop({
 }: {
   player: Player;
   busy: boolean;
-  onEquip: (id: string) => void;
+  onEquip: (id: string, currency?: "coins" | "rubies") => void;
   onClose: () => void;
 }) {
   return (
     <View style={{ flex: 1, padding: 16 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
         <Text style={s.title}>
-          Your cues · {player.coins.toLocaleString()} coins
+          Your cues · {player.coins.toLocaleString()} coins ·{" "}
+          {(player.rubies || 0).toLocaleString()} rubies
         </Text>
         <Tap
           accessibilityRole="button"
@@ -87,6 +88,27 @@ export default function CueShop({
                         : `Buy · ${c.price} coins`}
                 </Text>
               </Press>
+              {!owned && c.rubies > 0 && (
+                <Press
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    "Unlock " + c.name + " for " + c.rubies + " rubies"
+                  }
+                  disabled={busy || (player.rubies || 0) < c.rubies}
+                  style={[
+                    s.button,
+                    s.quiet,
+                    (busy || (player.rubies || 0) < c.rubies) && {
+                      opacity: 0.55,
+                    },
+                  ]}
+                  onPress={() => onEquip(c.id, "rubies")}
+                >
+                  <Text style={[s.buttonText, { color: "#ffaccd" }]}>
+                    Unlock · {c.rubies} rubies
+                  </Text>
+                </Press>
+              )}
             </Enter>
           );
         })}

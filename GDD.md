@@ -16,26 +16,20 @@ This copy lives in the repository and is the canonical spec; the Downloads copie
 | §3.3/§4.1 fixed 240 Hz tick | "Fixed timestep 1/240 s. No frame-time-dependent math." | **Adaptive substepping with analytic integration; trajectory *sampled* at 240 Hz** for snapshots/replays | A break-speed ball (11 m/s) moves **45.8 mm per 240 Hz tick** through a 57.15 mm ball — tick-boundary overlap tests step clean through the rack. The built engine substeps so no ball moves more than a quarter radius per step, refines contacts by rewind-and-halve (worst interpenetration ≤ 0.29 mm), and integrates sliding/rolling phases analytically (both have constant acceleration). Determinism is **proven**: two identical inputs produce bit-identical output. Every netcode section still holds — 240 Hz is the *sampling* rate, not the integration rate. |
 | §3.1 Three.js "retired" | Unity is the single client stack | **Unity is the flagship client. The browser build (Three.js) is the physics reference implementation, the test harness, and the soft-launch vehicle** (Capacitor-wrapped for the stores until the Unity client ships) | The browser build exists, is playable end-to-end, and carries the entire verified test suite (110 engine/rules checks, 19 E2E UI checks, 60-rack fuzz). The physics is pure C-style math with zero renderer coupling and ports to C# line-for-line. Throwing away the only shippable, testable client while the Unity client is built is waste; wrapping it ships real players and real telemetry into the exact meta systems the Unity client will inherit. |
 | §4 physics constants | Estimates (cushion 0.85→0.75 etc.) | **Measured/cited values from the built engine** (see §4) | Constants now come from primary sources with citations in `game/src/physics/constants.js`, not tuning: WPA equipment spec, Alciatore's friction measurements and TP A-14 throw model, Kim (arXiv:2104.11232) for cue strike and miscue limit. |
-| §8.4 Track B payouts | "70% of entries + platform guarantee" only | **Indicative per-placement payout tables restored** from Blueprint v2 (they were dropped in the v3.0 merge) | The blueprint's concrete top-3 payout ranges and the top-100 monthly leaderboard distribution are the actual product spec; §8.4 carries them again, marked as scaling with fill rate. Payout rail is **USDC only** (v2's BTC option is dropped — one rail, one audit surface). |
 | §11 HUD | v2.0 layout carried forward | **Updated to the built, teardown-validated interaction set**: VS match intro, pull-down-and-release power stroke (no SHOOT button), shot-clock ring on the avatar (no numeric clock), tap-to-enlarge spin picker, event-log-driven pot feedback, series score | An 8 Ball Pool gameplay teardown (2026-08-27, `refs/competitor-8bp-analysis.md`) identified the interaction beats that carry their feel; all are now implemented and E2E-tested in the reference build. |
 | §8.5 AI bots | Spec only | **A working geometric bot exists** in the reference build's test suite (plays complete legal racks, wins by position play); tier system wraps it in an error-injection layer | It has already played 60+ automated racks clean as the fuzz harness. |
 | — | — | **Appendix A added**: reference implementation status — what is already built and verified | Ground truth for every following phase. |
 
-### v3.0 highlights (unchanged)
-Unity 6 LTS · explicit 8 Ball Pool benchmark · Glicko-2 + divisions + seasons ·
-Apple/Google/Meta/Guest auth + country identity + Country Cup · dual-track
-tournaments (coin prizes worldwide, cash prizes only in counsel-cleared regions,
-**no betting or wagers ever**) · smoothness as a first-class pillar · four render
-tiers.
+### Competition overview
+Players progress through city tables and weekly leagues. A shared physics
+engine lets the server check a player’s shots against the same layout.
 
 ---
 
 ## 1. CONCEPT STATEMENT
 
-CueMaster is a mobile-first, server-authoritative 3D pool game with real
-physics, national-identity competition, and a reward economy built on skill —
-not chance. Players compete for their country's flag on global ladders and in
-coin-entry tournaments whose prizes are earned by winning, never by wagering.
+CueMaster is a mobile 3D pool game. Players can practise offline, challenge
+friends, enter public matches and compete in free tournaments.
 
 **Tagline:** *Real physics. Real rivals. Play for your flag.*
 
@@ -43,8 +37,7 @@ coin-entry tournaments whose prizes are earned by winning, never by wagering.
 **Platform:** iOS + Android — Unity 6 LTS flagship client; Capacitor-wrapped browser build for soft launch (§3.1)
 **Orientation:** Landscape locked
 **Target audience:** 18–40, pool/billiards players, mobile esports audience, national-pride competitors, cosmetic collectors
-**Monetisation:** Coin IAP + premium subscription + tournament entry fees + cosmetic marketplace
-**Explicitly excluded:** Player-vs-player wagering, betting of any kind, casino mechanics, loot boxes with paid keys
+**Store** — Optional cue unlocks, fixed packs and seasonal passes.
 
 ---
 
@@ -60,7 +53,7 @@ who has been playing longer than two weeks.
 | Camera | Fixed top-down | Broadside broadcast default + behind-cue aim cam + break cam + cinematic replay + free-orbit spectator | Presence. The behind-cue camera is where "this feels like real pool" happens |
 | Visuals | Flat, dated, 30fps on most devices | PBR everywhere, 60fps floor on 2019 hardware, up to 120fps Cinematic tier | The first 5 seconds of gameplay footage is the ad |
 | Input feel | Drag-to-aim with visible latency | 120Hz touch sampling, <50ms local shot feedback, per-surface haptics; the pull-and-release stroke **already matches theirs** and the physics under it doesn't lie | Feel is retention. Latency is churn |
-| Stakes model | Coin "betting" between players (soft-gambling optics, banned framing in several markets) | Entry-fee tournaments + ladder rewards. No wagers | Cleaner legally, cleaner in app-store review, cleaner in brand perception |
+| City progression | — | Level and verified wins unlock the next table. |
 | Competition | Flat ELO number, no seasons | Divisions, promotion series, seasons, national ladders, Country Cup, clans | Gives every player a *reason* to queue tonight |
 | Identity | Generic avatar | Country flag identity, national leaderboards, "play for your flag" | Nationality is the cheapest, most powerful belonging mechanic in mobile competitive games |
 | Fairness | Client-trusting; aim hacks and long-line mods are rampant | Server-authoritative physics; client sends input only | "The #1 pool app is full of cheaters" is our marketing wedge into their veteran player base |
@@ -108,8 +101,6 @@ Drawer, STP upscaling, Adaptive Performance, Input System 120 Hz sampling).
 | Realtime cache / leaderboards | Redis 7 (sorted sets) |
 | Auth | Sign in with Apple, Google Sign-In, Meta Login, Guest (device-bound) — Firebase Auth or custom OIDC broker |
 | Payments / IAP | RevenueCat |
-| Cash prize payouts (permitted regions only) | Circle (USDC), outbound-only |
-| KYC (cash-prize track only) | Persona (primary) / Onfido (fallback) |
 | Geo & edge | Cloudflare (WebSocket proxy, geo-blocking Workers, DDoS) |
 | Infra | AWS EC2 multi-region (us-east, eu-west, ap-southeast), S3 replays, Docker, GitHub Actions, Grafana + Prometheus |
 
@@ -377,8 +368,7 @@ backgrounds, break VFX, cue racks — rarity tiers Common/Rare/Epic/Legendary.
 - **Earned-only prestige items** never sold: Champion's Gold cue (100 ranked
   wins), Grandmaster felt, Country Cup winner ball set.
 - Opponents see your cosmetics in lobby and match.
-- **No loot boxes.** Straight prices only (also removes Apple/Google
-  odds-disclosure surface entirely).
+- Each unlock has a fixed price and shows what the player receives.
 
 ---
 
@@ -421,7 +411,7 @@ sign-in — stated on the guest button itself.
   world".
 - **Country Cup (monthly):** ranked wins bank national points (normalised per
   active players). Top nations + top contributors earn exclusive cosmetics +
-  coins. Zero entry fee — engagement engine, not revenue.
+  coins. Participation is free.
 - **National pride events:** independence-day felt/chalk freebies.
 
 ---
@@ -444,43 +434,16 @@ Signed-in only. Glicko-2, division ladder (§9). Small daily-capped coin bonus.
 - **One-Pocket** (Phase 5), **Snooker variant** (post-launch)
 - **Pass & Play** (built) and **Practice/drills** — offline, guests welcome
 
-### 8.4 Tournaments (Phase 4) — the reward engine
+### 8.4 Free tournaments
 
-Single-elimination coin-entry brackets. **Two prize tracks:**
+An administrator chooses a drill, local start and end times, a minimum
+level, a field of 2 to 1,000 players and fixed coin and ruby awards for
+each finishing position. Players see the terms before they join.
 
-**Track A — Coin-Prize Tournaments (default, worldwide)**
-Prizes in coins, exclusive cosmetics, trophies, leaderboard points. No
-gambling-law surface, no KYC, no geo-blocking. The everyday competitive loop.
-
-**Track B — Cash-Prize Tournaments (permitted regions only)**
-Prize pools in **USDC**, paid outbound-only via Circle. Entry in coins. Prize
-pool = pooled entries (70%) + platform guarantee top-up; platform retains 30%
-of entries. Skillz-model skill competition: outcome determined solely by skill,
-server-generated rack seeds identical bracket-wide where feasible. Geo-blocked
-where unfavourable; counsel signs off market-by-market (§12).
-
-| Tier | Entry | Bracket | Cadence | Track |
-|------|-------|---------|---------|-------|
-| Daily Starter | 50 coins | 256–2,048 | 20×/day | A |
-| Daily Elite | 200 coins | 2,048 | 4×/day | A + B where permitted |
-| Weekly Open | 500 coins | 8,192 | 14×/week | A + B where permitted |
-| Weekly Pro | 2,000 coins | 8,192 | 2×/week | B where permitted, else A |
-| Monthly Championship | 5,000 coins + rank gate | 32,768 | 2–4×/month | B where permitted, else A |
-| Annual CueMaster Championship | Qualification only | — | 1×/year | Flagship, sponsored |
-
-**Indicative Track B payouts (restored from Blueprint v2; scale with bracket
-fill rate, advertised conservatively, guaranteed from escrow):**
-
-| Event | 1st | 2nd | 3rd | Also |
-|-------|-----|-----|-----|------|
-| Daily | $40–80 | $15–25 | $8–15 | — |
-| Weekly | $200–500 | $80–150 | $40–75 | weekly leaderboard bonus pool |
-| Monthly Championship | $1,000–5,000 | $500–1,500 | $250–750 | **top-100 monthly leaderboard distribution** |
-
-Monthly champions crowned publicly; leaderboard snapshot at month end. Best-of
-format 3/5/7/9 (finals Bo11) per bracket. Mandatory scroll-to-bottom rules
-modal before first entry of each tier. Bracket view: live scores, your path,
-country flags.
+Every player gets the same layout. The server replays submitted shots and
+keeps each player’s best verified run. Fewest shots wins, then the shorter
+simulated run, then the earlier submission. Closing the event grants
+each qualifying player their placement award once.
 
 ### 8.5 AI bot opponents
 Five tiers — **Rookie → Club → Bar Champion → Pro → Elite** — driving offline
@@ -542,34 +505,15 @@ annual qualification.
 
 ---
 
-## 10. ECONOMY & MONETISATION
+## 10. PROGRESSION AND STORE
 
-### 10.1 The line we never cross
-**No betting.** Players never stake against each other. No mechanic where one
-player's loss funds another player's win directly. Rewards exist only as
-competition outcomes. Stated in ToS, store listing, and first-open disclosure.
+Public wins count toward weekly leagues. Verified wins and levels open
+city tables. Matches and events are free to enter.
 
-### 10.2 Coins
-**Buy:** IAP packs, premium grant. **Earn:** ranked win bonus (daily-capped),
-login streaks, season missions, achievements, referrals, Track A placements.
-**Spend:** tournament entries (primary utility), cosmetics, replay slots.
-**Rules:** non-refundable, non-transferable, never redeemable for cash, earning
-daily-capped, seasonal soft-sinks. **No ads-to-coins path.**
-
-### 10.3 Coin packs
-Starter 500/$0.99 · Player 1,200/$1.99 · Club 3,500/$4.99 · Pro 8,000/$9.99 ·
-Champion 20,000/$19.99 · Elite 50,000/$49.99.
-
-### 10.4 Premium ($4.99/mo)
-500 coins/mo, ad-free (interstitials only ever between casual matches, never
-ranked/tournaments), 10% cosmetic discount, priority queue, 100 replay slots,
-monthly subscriber cue, badge.
-
-### 10.5 Revenue mix & prize funding
-Coin IAP ~45% · ads ~20% (casual-only) · premium ~22% · cosmetics ~10% ·
-sponsorships ~3%. Track B pools from a **segregated prize escrow**, never
-commingled; no rake on winnings — advertised prize paid in full (minus legally
-required withholding).
+Players can earn coins and rubies in challenges, missions, the seasonal
+pass and events. Both currencies can permanently unlock cues. The store
+shows fixed grants for each optional pack. The server checks the receipt
+and credits it once. See RELEASE.md for the product list.
 
 ---
 
@@ -601,33 +545,17 @@ required withholding).
   - Toasts for rules events; fouls always say *why*.
 - **Post-match:** rating delta + division arc, Country Cup points banked,
   series score, replay share.
-- **Tournament lobby:** track badge; non-permitted regions never see Track B.
-- **Wallet:** balance, packs, transaction history; cash panel (Track B regions)
-  with KYC status and 30-day spend display.
-- **Settings:** Linked Accounts, Country (180-day note), Haptics, Sound,
-  Render tier, responsible-gaming block, **Delete Account**.
+- **Tournament lobby** shows the schedule, available places, rules and standings.
+- **Shop** shows the contents of each pack.
+- **Settings** includes direct cue aiming, sound and account controls.
 
 ---
 
 ## 12. LEGAL & COMPLIANCE
 
-All of v2.0 §6 stands (geo-blocking, tiered KYC at $100/$500/$1k/$4k,
-responsible gaming: self-set limits, self-exclusion, cooling-off, 30-day spend
-display, 1099s at $600+, OFAC screening, segregated escrow, counsel review
-pre-launch). v3.x adjustments:
-
-- **Track separation is the compliance architecture.** Track A worldwide day
-  one, zero KYC. Track B market-by-market on written counsel opinion. US
-  baseline exclusions at minimum: AZ, AR, CT, DE, LA, MT, SC, SD, TN (counsel
-  confirms current list).
-- **Store compliance:** skill-competition framing, no gambling keywords, prize
-  terms in metadata, Apple pre-review for Track B. Sign in with Apple (4.8).
-  In-app account deletion. Guest mode never gates previously-earned paid
-  content. Age gate at first open (soft-launch build ships it from day one).
-- **Guest + payments:** Starter-pack cap; receipts bind to device ID.
-- **Meta Login:** ATT-compliant Limited Login on iOS.
-- **Entity:** US LLC (Wyoming/Delaware); counsel advises whether Track B needs
-  a separate contest entity.
+Keep the first-open age gate and in-app account deletion. Explain the use
+of online opponents, the data a profile shares, and the terms of each
+event. Check purchase receipts on the server and prevent duplicate claims.
 
 ---
 
@@ -642,7 +570,7 @@ statistical anomaly model, human appeals, rate limiting). Plus:
 - **Aim-assist detection:** angular-noise distribution modelling; flag →
   shadow-review → ban-wave.
 - **Tournament integrity:** identical rack seeds per round where format
-  allows; input-log review on finals; payout hold + human review on outliers.
+  allows. Review outliers before closing the event.
 
 ---
 
@@ -686,21 +614,16 @@ real-player sign-off session on the browser build.
 
 ### Phase 3 — Competitive core + economy (Weeks 7–12)
 Glicko-2, placements, divisions, promotion series, decay · national + global
-leaderboards, Country Cup v1 · season framework · coin wallet, RevenueCat,
-store UI, first cosmetic batch (5 felts, 8 cues, 4 ball sets, 3 national
-lines) · premium sub · age gate + guest limits + responsible-gaming settings.
+leaderboards, Country Cup v1 · season framework · catalog and cue unlocks.
 
 ### Phase 4 — Tournaments (Weeks 13–19)
-Bracket engine (256–32,768), Track A worldwide · rules disclosure flow,
-tournament points + boards · 9-ball + 10-ball · Track B foundations (Persona
-KYC, Circle payouts, geo-blocking, escrow) **behind a flag until counsel
-clears markets** · closed beta with first Track A season.
+Free event registration, leaderboards, scheduled challenges, score
+verification and fixed awards.
 
 ### Phase 5 — Polish + launch (Weeks 20–25)
 Ultra + Cinematic tiers (Unity), photo mode · AI tier layer, spectator,
 replay viewer · referral program · store capture from Cinematic tier · legal
-pass, anti-cheat + determinism audit pipeline · submissions · **launch Track A
-everywhere; Track B first cleared markets.**
+pass, anti-cheat and determinism audit pipeline, store submissions.
 
 ### Phase 6 — Growth (Month 7+)
 Clans + leagues, Country Cup v2, streaming integration, creator marketplace,
@@ -716,16 +639,13 @@ Annual Championship, pro partnerships.
 | Physics desync | Deterministic shared sim + server authority; divergence is a logged build-bug |
 | Physics feels off to real players | Phase-1 gate: real players sign off on the already-playable reference build |
 | C# port drifts from reference | The JS suite is the acceptance suite; port must pass bit-identical replay tests |
-| Entry-fee prize model challenged | Track separation; Track B only after per-market counsel + geo-block + KYC + escrow |
-| Apple/Google rejection | Track A unambiguous; Track B pre-reviewed as skill competition; SIWA + deletion + guest compliance from day one; soft-launch build ships all store requirements |
+| Incorrect event results | Replay each entry and check final standings before closing. |
 | 8 Ball Pool network effect | Wedge = their veterans: real physics, no cheaters, national identity |
 | Poor connections | Adaptive interpolation to 250ms, 30s reconnect, latency-aware matchmaking |
 | Thermal throttling | Governor degrades resolution/effects before frame rate, always |
-| Coin economy exploited | Daily caps, non-transferable, audited log, rate limits, no ads-to-coins |
+| Duplicate grants | Daily limits, unique claims, audited records and rate limits. |
 | Guest abuse | Guests never touch ranked/tournaments; fingerprinting; Starter-pack cap |
 | Country-hopping | 180-day lock; Cup normalised per active players |
-| Prize shortfall | Entries + platform guarantee from escrow; conservative advertising |
-| KYC drop-off | KYC only on Track B withdrawals; everyone else never sees it |
 
 ---
 
@@ -739,7 +659,7 @@ Annual Championship, pro partnerships.
 | 60fps-floor compliance | ≥ 97% of sessions on supported devices |
 | Median matchmaking time | ≤ 15s at 10k DAU |
 | Ranked participation (signed-in) | ≥ 55% |
-| Track A weekly participation | ≥ 20% of WAU |
+| Weekly tournament participation | ≥ 20% of WAU |
 | ARPDAU | ≥ $0.06 by Month 3 |
 | Country Cup participation | ≥ 40% of ranked players monthly |
 

@@ -1,3 +1,5 @@
+import { eventState, nextEventChange } from "./tournament";
+import { useDeadline } from "./useDeadline";
 import React, { useRef, useState } from "react";
 import {
   View,
@@ -41,12 +43,11 @@ export type LobbyProps = {
   onPlay: (mode?: VenueMode) => void;
   onCues: () => void;
   onFree: () => void;
-  onRewards: () => void;
   onEquip: (v: Venue) => void;
   onChallenge: (c: Challenge) => void;
   onDaily: () => void;
   onEvent: (e: Tournament) => void;
-  /** Daily streak, wheel, missions and pass, opened at one tab. */
+  /** Daily streak, Daily Aim, missions and pass, opened at one tab. */
   onHub: (tab: DailyTab) => void;
   onShop: () => void;
   onMore: () => void;
@@ -107,6 +108,17 @@ export default function Lobby(p: LobbyProps) {
   const completed = p.player.completed.filter((k) =>
     k.startsWith("practice:"),
   ).length;
+  const [, refresh] = useState(0);
+  const now = Date.now();
+  const nextDay = (Math.floor(now / 86400000) + 1) * 86400000;
+  useDeadline(
+    p.page === "events"
+      ? nextEventChange(p.catalog.tournaments, now)
+      : p.page === "practice"
+        ? nextDay
+        : NaN,
+    () => refresh((n) => n + 1),
+  );
   const dailyDone = p.player.completed.includes("daily-shot:" + todayKey());
   const stamped = p.catalog.venues
     .filter((v) =>
@@ -398,25 +410,12 @@ export default function Lobby(p: LobbyProps) {
         )}
         {p.page === "events" &&
           p.catalog.tournaments.map((t, i) => (
-            <Enter
-              key={t.id}
-              index={i}
-              style={[
-                s.card,
-                frame,
-                s.padded,
-                t.kind === "crypto" && { borderColor: "#88724c" },
-              ]}
-            >
+            <Enter key={t.id} index={i} style={[s.card, frame, s.padded]}>
               <View style={s.between}>
-                <Feather
-                  name={t.kind === "crypto" ? "star" : "award"}
-                  size={short ? 24 : 35}
-                  color="#e4c48c"
-                />
+                <Feather name="award" size={short ? 24 : 35} color="#e4c48c" />
                 <Badge
-                  icon={t.status === "open" ? "zap" : "clock"}
-                  text={t.status === "open" ? "OPEN" : "COMING SOON"}
+                  icon={eventState(t, false, now) === "Open" ? "zap" : "clock"}
+                  text={eventState(t, false, now).toUpperCase()}
                 />
               </View>
               <View style={s.bottom}>

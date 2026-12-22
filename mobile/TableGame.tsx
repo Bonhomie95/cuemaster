@@ -41,6 +41,8 @@ import { Press, Enter, Tap } from "./src/app/motion";
 import { afterMatch, prepareInterstitial } from "./src/app/ads";
 import { warn, yourTurn, youBreak } from "./src/app/feedback";
 import { online } from "./src/game/online";
+import { strokePower } from "./src/game/stroke";
+import { setDirectCue } from "./src/app/cueControl";
 import { setSound } from "./src/app/sound";
 import {
   VsIntro,
@@ -53,7 +55,7 @@ import {
   NetBanner,
   Tutorial,
 } from "./src/app/MatchOverlays";
-/** A finished paid rack, as the server settled it. */
+/** A finished competitive rack, as the server settled it. */
 export type MatchResult = ResultView;
 import { groupOf } from "./src/game/progress";
 import { CHAT, EMOTES } from "./src/game/chat";
@@ -91,12 +93,6 @@ function Button({
     </Press>
   );
 }
-/**
- * The Lucky Shot's rings all sit between about 5% and 11% power, a few points of thumb travel on
- * the normal bar, so there a full pull is 20%: five times finer, and the number shown is the
- * power shot.
- */
-const fullPull = () => (session.drill === "lucky" ? 0.2 : 1);
 function Power({ compact = false }: { compact?: boolean }) {
   const travel = compact ? 100 : 145;
   const [power, setPower] = useState(0);
@@ -137,10 +133,11 @@ function Power({ compact = false }: { compact?: boolean }) {
             touches.find((x) => x.identifier === finger.current) ||
             (touches.length <= 1 ? e.nativeEvent : null);
           if (!t) return;
-          const p =
-            Math.max(0, Math.min(1, (t.pageY - start.current) / travel)) *
-            fullPull();
-          session.power = p;
+          const p = Math.max(
+            0,
+            Math.min(1, (t.pageY - start.current) / travel),
+          );
+          session.power = strokePower(p, session.drill === "lucky");
           setPower(p);
         },
         // The pulling finger lifting is the shot, even while another finger stays down.
@@ -161,7 +158,7 @@ function Power({ compact = false }: { compact?: boolean }) {
       }),
     [travel],
   );
-  const pull = power / fullPull();
+  const pull = power;
   const pulling = pull > 0.02;
   const disabled =
     session.running || session.cpuTurn || session.progress.finished;
@@ -169,7 +166,7 @@ function Power({ compact = false }: { compact?: boolean }) {
     <View style={s.powerColumn}>
       <View
         accessibilityLabel="Pull down and release to shoot"
-        accessibilityValue={{ now: Math.round(power * 100), min: 0, max: 100 }}
+        accessibilityValue={{ now: Math.round(pull * 100), min: 0, max: 100 }}
         hitSlop={22}
         {...responder.panHandlers}
         style={[
@@ -214,7 +211,7 @@ function Power({ compact = false }: { compact?: boolean }) {
         </View>
       </View>
       {pulling ? (
-        <Text style={s.powerValue}>{Math.round(power * 100)}%</Text>
+        <Text style={s.powerValue}>{Math.round(pull * 100)}%</Text>
       ) : (
         <Text style={s.controlCaption}>POWER</Text>
       )}
@@ -328,13 +325,24 @@ function FineAim() {
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () =>
-          !session.running && !session.cpuTurn,
+          !session.running &&
+          !session.cpuTurn &&
+          !session.placement &&
+          !session.progress.finished &&
+          !session.progress.breakChoice,
         onPanResponderGrant: () => {
           start.current = session.angle;
         },
         onPanResponderMove: (_, g) => {
-          if (session.cpuTurn || session.running) return;
-          session.angle = start.current - g.dy * 0.0011;
+          if (
+            session.cpuTurn ||
+            session.running ||
+            session.placement ||
+            session.progress.finished ||
+            session.progress.breakChoice
+          )
+            return;
+          session.aim(start.current - g.dy * 0.0011);
           setOffset(g.dy);
         },
       }),
@@ -373,24 +381,45 @@ function FineAim() {
 }
 function Audio() {
   useEffect(() => {
-    const players = {
-      ball: createAudioPlayer(require("./assets/audio/ball.wav")),
-      rail: createAudioPlayer(require("./assets/audio/rail.wav")),
-      cue: createAudioPlayer(require("./assets/audio/cue.wav")),
-      pocket: createAudioPlayer(require("./assets/audio/pocket.wav")),
+    // Let a second collision ring over the first. Reuse native voices on the break.
+    const pool = (source: number, count: number) => {
+      const voices: ReturnType<typeof createAudioPlayer>[] = [];
+      try {
+        for (let i = 0; i < count; i++) voices.push(createAudioPlayer(source));
+      } catch {}
+      return { voices, next: 0, last: -Infinity };
     };
+    const players = {
+      ball: pool(require("./assets/audio/ball.wav"), 3),
+      rail: pool(require("./assets/audio/rail.wav"), 2),
+      cue: pool(require("./assets/audio/cue.wav"), 1),
+      pocket: pool(require("./assets/audio/pocket.wav"), 2),
+    };
+    let active = true;
     setAudioModeAsync({ playsInSilentMode: false }).catch(() => {});
-    let last = -1;
+
     session.onEvent = (e) => {
       if (!session.sound) return;
-      // abs(): a replay restarts world time at zero.
-      if (e.type === "ball" && Math.abs(e.time - last) < 0.014) return;
-      last = e.time;
-      const p = players[e.type as keyof typeof players];
+      const bank = players[e.type as keyof typeof players];
+      if (!bank) return;
+      if (
+        (e.type === "ball" || e.type === "rail") &&
+        Math.abs(e.time - bank.last) < 0.012
+      )
+        return;
+      bank.last = e.time;
+      const p = bank.voices[bank.next++ % bank.voices.length];
       if (p) {
-        p.volume = Math.min(0.8, 0.12 + e.speed * 0.065);
+        const impact = Math.sqrt(Math.max(0, e.speed) / 6);
+        p.volume = Math.min(
+          0.83,
+          (e.type === "pocket" ? 0.36 : 0.065) +
+            impact * (e.type === "rail" ? 0.44 : 0.66),
+        );
         p.seekTo(0)
-          .then(() => p.play())
+          .then(() => {
+            if (active && session.sound) p.play();
+          })
           .catch(() => {});
       }
       if (Platform.OS !== "web" && (e.type === "cue" || e.type === "pocket"))
@@ -406,15 +435,17 @@ function Audio() {
     return () => {
       session.onEvent = null;
       sub.remove();
-      Object.values(players).forEach((p) => p.remove());
+      active = false;
+      Object.values(players).forEach((bank) =>
+        bank.voices.forEach((p) => p.remove()),
+      );
     };
   }, []);
   return null;
 }
 type TableProps = {
   onExit?: () => void;
-  paidMatch?: boolean;
-  entryFee?: number;
+  competitive?: boolean;
   exitBusy?: boolean;
   exitError?: string;
   playerName?: string;
@@ -505,6 +536,25 @@ function BallBadge({
       {id > 8 && (
         <View style={[s.ballStripe, { backgroundColor: ballColors[id] }]} />
       )}
+      <LinearGradient
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0.24, y: 0 }}
+        end={{ x: 0.7, y: 1 }}
+        colors={["#ffffff69", "#ffffff00", "#040a1899"]}
+        locations={[0, 0.4, 1]}
+      />
+      <View
+        style={{
+          position: "absolute",
+          top: 1,
+          left: 4,
+          width: 5,
+          height: 2,
+          borderRadius: 3,
+          backgroundColor: "#ffffffcc",
+          transform: [{ rotate: "-18deg" }],
+        }}
+      />
       <Text
         allowFontScaling={false}
         style={[s.ballDigit, id > 9 && s.ballDigits]}
@@ -515,10 +565,109 @@ function BallBadge({
     </Animated.View>
   );
 }
+function ReturnedBall({ id, recent }: { id: number; recent: boolean }) {
+  const travel = useRef(new Animated.Value(recent ? 0 : 1)).current;
+  useEffect(() => {
+    if (!recent) {
+      travel.setValue(1);
+      return;
+    }
+    const roll = Animated.sequence([
+      Animated.delay(195),
+      Animated.spring(travel, {
+        toValue: 1,
+        stiffness: 205,
+        damping: 18,
+        mass: 0.85,
+        useNativeDriver: true,
+      }),
+    ]);
+    roll.start();
+    return () => roll.stop();
+  }, [travel, recent]);
+  return (
+    <Animated.View
+      style={{
+        opacity: travel,
+        transform: [
+          {
+            translateX: travel.interpolate({
+              inputRange: [0, 1],
+              outputRange: [31, 0],
+            }),
+          },
+          {
+            rotate: travel.interpolate({
+              inputRange: [0, 1],
+              outputRange: ["150deg", "0deg"],
+            }),
+          },
+        ],
+      }}
+    >
+      <View
+        style={{
+          borderRadius: 12,
+          padding: 1,
+          backgroundColor: recent ? "#efb752" : "#07121d",
+          boxShadow: recent ? "0 0 6px #f7b74188" : "0 1px 1px #00000088",
+        }}
+      >
+        <BallBadge id={id} />
+      </View>
+    </Animated.View>
+  );
+}
+function BallReturn({ narrow }: { narrow: boolean }) {
+  const balls = session.progress.returned;
+  const total = session.world.balls.filter((b) => b.id !== 0).length;
+  if (!balls.length) return null;
+  return (
+    <LinearGradient
+      colors={["#506471", "#152736", "#061420", "#253b4a"]}
+      locations={[0, 0.12, 0.72, 1]}
+      style={s.returnRail}
+    >
+      <Text allowFontScaling={false} style={s.returnCount}>
+        {balls.length}
+        <Text style={{ color: "#86a5b6" }}>/{total}</Text>
+      </Text>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: narrow ? 0 : 2,
+        }}
+      >
+        {balls.map((id) => (
+          <ReturnedBall
+            key={id}
+            id={id}
+            recent={session.progress.shotPots.includes(id)}
+          />
+        ))}
+      </View>
+    </LinearGradient>
+  );
+}
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
     <View style={s.stat}>
-      <Text style={s.statValue}>{value}</Text>
+      <Text
+        style={[
+          s.statValue,
+          {
+            color:
+              label === "WON"
+                ? "#46f3c6"
+                : label === "LOST"
+                  ? "#ff9c8e"
+                  : "#ffe19c",
+          },
+        ]}
+      >
+        {value}
+      </Text>
       <Text style={s.statLabel}>{label}</Text>
     </View>
   );
@@ -532,8 +681,12 @@ function StatsSheet({
   avatar: number;
   stats?: Player["stats"];
 }) {
-  const wins = (stats.cpuWins || 0) + (stats.localWins || 0),
-    losses = (stats.cpuLosses || 0) + (stats.localLosses || 0),
+  const wins =
+      (stats.cpuWins || 0) + (stats.localWins || 0) + (stats.onlineWins || 0),
+    losses =
+      (stats.cpuLosses || 0) +
+      (stats.localLosses || 0) +
+      (stats.onlineLosses || 0),
     played = wins + losses,
     streak = stats.cpuStreak || 0;
   return (
@@ -551,6 +704,38 @@ function StatsSheet({
           </Text>
         </View>
       </View>
+      <View style={{ marginTop: 14, gap: 7 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <Text style={{ color: "#49f4cb", fontWeight: "800" }}>
+            {wins} wins
+          </Text>
+          <Text style={{ color: "#ff998a", fontWeight: "800" }}>
+            {losses} losses
+          </Text>
+        </View>
+        <View
+          style={{
+            height: 9,
+            flexDirection: "row",
+            overflow: "hidden",
+            borderRadius: 5,
+            backgroundColor: "#051b2c",
+          }}
+        >
+          {played > 0 && (
+            <>
+              <LinearGradient
+                colors={["#18ae99", "#54ffcc"]}
+                style={{ flex: wins }}
+              />
+              <LinearGradient
+                colors={["#ff926f", "#f84e6f"]}
+                style={{ flex: losses }}
+              />
+            </>
+          )}
+        </View>
+      </View>
       <View style={s.statGrid}>
         <Stat
           label="COINS WON"
@@ -565,7 +750,6 @@ function StatsSheet({
         />
         <Stat label="BEST STREAK" value={stats.bestStreak || 0} />
         <Stat label="WORST STREAK" value={-(stats.worstStreak || 0)} />
-        <Stat label="CRATES OPENED" value={stats.cratesOpened || 0} />
       </View>
     </>
   );
@@ -603,18 +787,31 @@ function PlayerBalls({
     <View style={{ gap: 4, alignItems: player ? "flex-end" : "flex-start" }}>
       {!compact && <Text style={s.groupLabel}>{groupText(player)}</Text>}
       <View style={s.ballRow}>
-        {group
-          ? balls.map((b) => (
-              <BallBadge
-                key={b.id}
-                id={b.id}
-                potted={b.pocketed}
-                recent={session.progress.shotPots.includes(b.id)}
-              />
-            ))
-          : Array.from({ length: 7 }, (_, i) => (
-              <View key={i} style={s.emptyBall} />
-            ))}
+        {group && left === 0 ? (
+          <Text
+            style={{
+              color: "#fff1b6",
+              fontSize: 11,
+              fontWeight: "800",
+              letterSpacing: 1,
+            }}
+          >
+            ON THE
+          </Text>
+        ) : group ? (
+          balls.map((b) => (
+            <BallBadge
+              key={b.id}
+              id={b.id}
+              potted={b.pocketed}
+              recent={session.progress.shotPots.includes(b.id)}
+            />
+          ))
+        ) : (
+          Array.from({ length: 7 }, (_, i) => (
+            <View key={i} style={s.emptyBall} />
+          ))
+        )}
         {group && left === 0 && (
           <BallBadge
             id={8}
@@ -910,8 +1107,7 @@ function Announcement({ text, stamp }: { text: string; stamp?: number }) {
 }
 function Game({
   onExit,
-  paidMatch = false,
-  entryFee = 0,
+  competitive = false,
   exitBusy = false,
   exitError = "",
   playerName = "YOU",
@@ -950,8 +1146,8 @@ function Game({
       />
     );
   useEffect(() => {
-    if (paidMatch && !adFree) void prepareInterstitial();
-  }, [paidMatch, adFree]);
+    if (competitive && !adFree) void prepareInterstitial();
+  }, [competitive, adFree]);
   // House-rival racks open with the same VS card as online ones; the clock waits for it.
   const [cpuIntro] = useState(() =>
     session.cpu && session.shots === 0 ? Date.now() + 2400 : 0,
@@ -971,12 +1167,17 @@ function Game({
     );
     return () => clearTimeout(t);
   }, [live]);
+  const pick = session.pocketCall;
+  const selected = pick?.kind === "selected" ? pick.index : null;
+  useEffect(() => {
+    if (selected !== null && Platform.OS !== "web")
+      Haptics.selectionAsync().catch(() => {});
+  }, [selected]);
   const liveResult: MatchResult | null =
     live && Date.now() >= live.revealAt
       ? {
           won: live.won,
           draw: live.draw,
-          // Whether this player lost the entry is the server's to say; the balance refreshes.
           kicker: live.reason === "gone" ? "MATCH OVER" : undefined,
           title:
             live.reason === "gone"
@@ -1002,13 +1203,10 @@ function Game({
                       ? `${session.opponentName} let the clock run out three times.`
                       : "Three turns ran out in a row."
                     : live.draw
-                      ? "Both players left. Entries refunded."
+                      ? "Both players left."
                       : eightBallNote(session.progress, session.opponentName),
-          pot: live.pot,
           xp: live.xp,
           trophies: live.trophies,
-          refunded: live.refunded,
-          crate: live.crate,
         }
       : null;
   const shownResult = isOnline ? liveResult : result;
@@ -1025,13 +1223,13 @@ function Game({
   const leaving = useRef(false);
   const onBack = useRef(() => {});
   onBack.current = () => {
-    if (paidMatch && shownResult) {
+    if (competitive && shownResult) {
       if (leaving.current) return;
       leaving.current = true;
       void afterMatch(adFree)
         .then(() => onExit?.())
         .finally(() => (leaving.current = false));
-    } else if (!(paidMatch && session.progress.finished)) setPanel("quit");
+    } else if (!(competitive && session.progress.finished)) setPanel("quit");
   };
   useEffect(() => {
     const h = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -1041,14 +1239,14 @@ function Game({
     return () => h.remove();
   }, []);
   useEffect(() => {
-    if (Platform.OS !== "web" || !paidMatch) return;
+    if (Platform.OS !== "web" || !competitive) return;
     const warn = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [paidMatch]);
+  }, [competitive]);
   const host = useTableHost();
   // Until the shared 3D scene has drawn its first frame (the first seconds after launch, or
   // after a retry) the 2D table stands in, so a match never opens onto an empty stage.
@@ -1075,7 +1273,7 @@ function Game({
     holder !== 0 &&
     !session.progress.finished &&
     !(session.remote && online.result) &&
-    (session.progress.scratch || (!!paidMatch && !!session.progress.foul));
+    (session.progress.scratch || (!!competitive && !!session.progress.foul));
   const lastFoul = useRef(fouled);
   useEffect(() => {
     if (fouled && !lastFoul.current) warn();
@@ -1105,7 +1303,9 @@ function Game({
   // After the opponent's foul the cue ball can be moved, though it may never have left the
   // cloth. A run-out clock has its own banner.
   const ballInHand =
-    paidMatch && session.showsInHand && session.progress.foul !== "Time expired"
+    competitive &&
+    session.showsInHand &&
+    session.progress.foul !== "Time expired"
       ? "BALL IN HAND"
       : "";
   const compact = height < 560;
@@ -1126,7 +1326,7 @@ function Game({
   session.hud = {
     // A clear band of cloth-free space under the player strips; they must never touch the rail.
     top: 8 + insets.top + bands.top + 22,
-    bottom: 6 + insets.bottom + 10,
+    bottom: 6 + insets.bottom + 34,
     left: 26 + insets.left + 48,
     right: 22 + insets.right + 58,
   };
@@ -1168,7 +1368,7 @@ function Game({
               caption: `LV ${online.match.opponent.level} · ${online.match.opponent.trophies} trophies`,
             }}
             title={`${online.match.venue.name.toUpperCase()} · ${online.match.private ? "FRIENDLY" : "ONLINE"}`}
-            stake={`WINNER TAKES ◉ ${coinsShort(online.match.pot)}`}
+            formatLabel="ONLINE • 1 VS 1"
           />
         )}
         {!!cpuIntro && session.cpu && (
@@ -1186,7 +1386,7 @@ function Game({
               caption: `House rival · ${session.cpu.tier}`,
             }}
             title={modeLabel.toUpperCase()}
-            stake={`WINNER TAKES ◉ ${coinsShort(entryFee * 2)}`}
+            formatLabel="HEAD TO HEAD"
           />
         )}
         <Tutorial
@@ -1251,7 +1451,7 @@ function Game({
                 pressed && { opacity: 0.8 },
               ]}
             >
-              <ClockRing player={0} enabled={paidMatch}>
+              <ClockRing player={0} enabled={competitive}>
                 <Avatar variant={playerAvatar} />
               </ClockRing>
               <View style={s.stripText}>
@@ -1271,7 +1471,7 @@ function Game({
               >
                 {session.replaying
                   ? "▶ REPLAY"
-                  : paidMatch
+                  : competitive
                     ? ""
                     : session.running
                       ? session.progress.shotPots.length
@@ -1289,12 +1489,14 @@ function Game({
                               : "RACK OVER"
                             : `${turn === 0 ? "YOUR" : `${session.opponentName.toUpperCase()}’S`} TURN`}
               </Text>
-              {!session.replaying && !paidMatch && session.progress.scratch && (
-                <Text style={s.scratchLabel}>
-                  {foulShort(session.progress.foul)}
-                </Text>
-              )}
-              {!paidMatch && !session.running && !!session.coach && (
+              {!session.replaying &&
+                !competitive &&
+                session.progress.scratch && (
+                  <Text style={s.scratchLabel}>
+                    {foulShort(session.progress.foul)}
+                  </Text>
+                )}
+              {!competitive && !session.running && !!session.coach && (
                 <Text
                   style={s.coachLabel}
                   numberOfLines={2}
@@ -1317,9 +1519,9 @@ function Game({
                 turn === 1 && s.activePlayerCard,
                 pressed && { opacity: 0.8 },
                 // Drills and practice have no second player.
-                !paidMatch && !session.cpu && { opacity: 0 },
+                !competitive && !session.cpu && { opacity: 0 },
               ]}
-              pointerEvents={!paidMatch && !session.cpu ? "none" : "auto"}
+              pointerEvents={!competitive && !session.cpu ? "none" : "auto"}
             >
               <View style={[s.stripText, { alignItems: "flex-end" }]}>
                 <Text numberOfLines={1} style={s.playerName}>
@@ -1331,7 +1533,7 @@ function Game({
                 </Text>
                 <PlayerBalls player={1} compact />
               </View>
-              <ClockRing player={1} enabled={paidMatch}>
+              <ClockRing player={1} enabled={competitive}>
                 <Avatar
                   opponent
                   variant={
@@ -1437,7 +1639,7 @@ function Game({
           ) : null}
           {/* Potted balls line up on the bottom rail in the order they dropped, like a table's
               ball return, so a ball potted on an open table is seen before groups are decided. */}
-          {((!paidMatch && session.canReplay) ||
+          {((!competitive && session.canReplay) ||
             session.progress.returned.length > 0) && (
             <View
               style={s.pottedRow}
@@ -1449,7 +1651,7 @@ function Game({
                   : "No balls potted yet"
               }
             >
-              {!paidMatch && session.canReplay && (
+              {!competitive && session.canReplay && (
                 <Tap
                   accessibilityRole="button"
                   accessibilityLabel="Watch replay of the last shot"
@@ -1463,17 +1665,11 @@ function Game({
                   <Text style={s.replayPillText}>▶ REPLAY</Text>
                 </Tap>
               )}
-              {session.progress.returned.map((id) => (
-                <BallBadge
-                  key={id}
-                  id={id}
-                  recent={session.progress.shotPots.includes(id)}
-                />
-              ))}
+              <BallReturn narrow={width < 690} />
             </View>
           )}
         </View>
-        {paidMatch && shownResult && (
+        {competitive && shownResult && (
           <ResultCard
             result={shownResult}
             primary={
@@ -1513,7 +1709,7 @@ function Game({
             }
           />
         )}
-        {paidMatch &&
+        {competitive &&
           !shownResult &&
           session.progress.finished &&
           !session.running && (
@@ -1523,15 +1719,15 @@ function Game({
               </Enter>
             </View>
           )}
-        {/* A Lucky Shot table "finishes" with its one shot; the club shows that verdict. */}
-        {!paidMatch &&
+        {/* A Daily Aim table "finishes" with its one shot; the club shows that verdict. */}
+        {!competitive &&
           session.progress.finished &&
           !session.running &&
           session.drill !== "lucky" && (
             <View style={s.finishOverlay}>
               <Enter style={s.finishCard} accessibilityLiveRegion="polite">
                 <Text style={s.finishTitle}>
-                  {paidMatch
+                  {competitive
                     ? localWinner(session.progress) === 0
                       ? "You win"
                       : `${session.cpu?.name || "Player 2"} wins`
@@ -1542,7 +1738,7 @@ function Game({
                     ? "8 ball down."
                     : "Every object ball is pocketed."}
                 </Text>
-                {!paidMatch && (
+                {!competitive && (
                   <Press
                     accessibilityRole="button"
                     accessibilityLabel="Play again"
@@ -1557,7 +1753,7 @@ function Game({
                     label={
                       exitBusy
                         ? "Saving…"
-                        : paidMatch
+                        : competitive
                           ? "Choose another venue"
                           : "Return to club"
                     }
@@ -1611,7 +1807,15 @@ function Game({
       >
         <View style={s.scrim}>
           <ScrollView
-            style={[s.panel, { padding: 0, maxHeight: "92%", flexGrow: 0 }]}
+            style={[
+              s.panel,
+              {
+                maxWidth: panel === "settings" ? 490 : 360,
+                padding: 0,
+                maxHeight: "92%",
+                flexGrow: 0,
+              },
+            ]}
             contentContainerStyle={{ padding: 18 }}
             showsVerticalScrollIndicator={false}
           >
@@ -1752,7 +1956,7 @@ function Game({
                     </Tap>
                   ))}
                 </View>
-                {!paidMatch && (
+                {!competitive && (
                   <>
                     <Text style={[s.eyebrow, { marginTop: 18 }]}>
                       SHARE A RUN
@@ -1792,7 +1996,7 @@ function Game({
                   </>
                 )}
                 <View style={s.actions}>
-                  {!paidMatch && (
+                  {!competitive && (
                     <Button
                       label="Watch replay"
                       disabled={!session.canReplay}
@@ -1829,9 +2033,9 @@ function Game({
                 {!!exitError && <Text style={s.description}>{exitError}</Text>}
                 <Text style={s.description}>
                   {isOnline
-                    ? `Resigning counts as a loss. ${session.opponentName} takes the ${coinsShort(entryFee * 2)}-coin pot.`
-                    : paidMatch
-                      ? `Counts as a loss. ${coinsShort(entryFee)} coins stay paid.`
+                    ? "Resigning counts as a loss."
+                    : competitive
+                      ? "Leaving counts as a loss."
                       : "You will leave this rack and lose your current progress."}
                 </Text>
                 <Button label="Keep playing" onPress={() => setPanel(null)} />
@@ -1908,7 +2112,7 @@ function Game({
                 {onExit && (
                   <Button label="Quit match" onPress={() => setPanel("quit")} />
                 )}
-                {!paidMatch && (
+                {!competitive && (
                   <View style={s.actions}>
                     <Button
                       label="Table collection"
@@ -1921,7 +2125,7 @@ function Game({
                   </View>
                 )}
                 <View style={s.actions}>
-                  {!paidMatch && (
+                  {!competitive && (
                     <Button
                       label="New full rack"
                       onPress={() => {
@@ -1931,11 +2135,20 @@ function Game({
                     />
                   )}
                   <Button
+                    label={
+                      session.directCue
+                        ? "Drag cue to aim · On"
+                        : "Drag cue to aim · Off"
+                    }
+                    active={session.directCue}
+                    onPress={() => setDirectCue(!session.directCue)}
+                  />
+                  <Button
                     label={session.sound ? "Sound on" : "Sound off"}
                     active={session.sound}
                     onPress={() => setSound(!session.sound)}
                   />
-                  {!paidMatch && (
+                  {!competitive && (
                     <Button
                       label="Reset table"
                       onPress={() => {
@@ -2120,12 +2333,12 @@ const s = StyleSheet.create({
   cardTop: { flexDirection: "row", alignItems: "center", gap: 6 },
   cardSub: { fontSize: 10, color: "#9fc2d6", fontWeight: "600" },
   activePlayerCard: {
-    borderColor: "#24dbb3aa",
-    backgroundColor: "#0d2a2ee6",
+    borderColor: "#2bf6c8",
+    backgroundColor: "#0b393eea",
     boxShadow: "0 2px 16px #00000055",
   },
   playerName: {
-    maxWidth: 230,
+    maxWidth: 136,
     color: "#fffdf3",
     fontSize: 13,
     fontWeight: "800",
@@ -2229,6 +2442,24 @@ const s = StyleSheet.create({
   },
   barStatus: { alignItems: "center", gap: 3 },
   groupInline: { color: "#9fc2d6", fontSize: 10, fontWeight: "700" },
+  returnRail: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    gap: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#7692a777",
+    boxShadow: "0 3px 6px #0000006b",
+  },
+  returnCount: {
+    fontSize: 10,
+    color: "#f8dda7",
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+    marginLeft: 2,
+  },
   pottedRow: { flexDirection: "row", alignItems: "center", gap: 3 },
   statusCorner: { position: "absolute", width: 154, gap: 3 },
   aimCorner: {
@@ -2237,7 +2468,12 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  shotStatus: { color: "#b9c9d9", fontSize: 11, letterSpacing: 1.2 },
+  shotStatus: {
+    color: "#97f6e5",
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.2,
+  },
   coachLabel: {
     color: "#ffd98a",
     fontSize: 10,
@@ -2405,7 +2641,7 @@ const s = StyleSheet.create({
   },
   statValue: { color: "#fffdf3", fontSize: 18, fontWeight: "800" },
   statLabel: {
-    color: "#89a6bb",
+    color: "#bbe4f8",
     fontSize: 9,
     letterSpacing: 1.4,
     fontWeight: "700",
@@ -2459,7 +2695,7 @@ const s = StyleSheet.create({
     fontSize: 9,
     fontWeight: "700",
     letterSpacing: 1.6,
-    color: "#89a6bb",
+    color: "#bbe4f8",
   },
   tiny: {
     fontSize: 6,
@@ -2601,7 +2837,7 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
   },
   drillName: { fontSize: 14, color: C.ink, marginBottom: 2 },
-  actions: { flexDirection: "row", gap: 12, marginTop: 15 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },
   spinPanel: {
     flexDirection: "row",
     justifyContent: "space-between",

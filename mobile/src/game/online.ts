@@ -23,8 +23,6 @@ export type OnlineMatch = {
   id: string;
   seat: number;
   venue: Venue;
-  entry: number;
-  pot: number;
   private: boolean;
   opponent: Profile;
   cues: string[];
@@ -34,11 +32,8 @@ export type OnlineResult = {
   won: boolean;
   draw: boolean;
   reason: string;
-  pot: number;
-  refunded: number;
   trophies: number;
   xp: number;
-  crate: { name: string; tier: string } | null;
   player: Player | null;
   revealAt: number;
 };
@@ -158,11 +153,8 @@ class Online {
                 t: "end",
                 winner: null,
                 reason: "gone",
-                pot: 0,
-                refunded: 0,
                 trophies: 0,
                 xp: 0,
-                crate: null,
                 player: null,
               });
             }, 4000);
@@ -345,8 +337,6 @@ class Online {
       id: m.id,
       seat: m.seat,
       venue: m.venue,
-      entry: m.entry,
-      pot: m.pot,
       private: m.private,
       opponent: m.opponent,
       cues: m.cues,
@@ -504,11 +494,8 @@ class Online {
           won: m.winner !== null && m.winner === this.match?.seat,
           draw: m.winner === null,
           reason: m.reason,
-          pot: m.pot,
-          refunded: m.refunded,
           trophies: m.trophies,
           xp: m.xp,
-          crate: m.crate,
           player: m.player,
           revealAt: Date.now() + (m.revealMs || 0),
         };
