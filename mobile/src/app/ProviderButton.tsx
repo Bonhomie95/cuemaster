@@ -8,6 +8,7 @@ export type ProviderButtonProps = {
   disabled?: boolean;
   connected?: boolean;
 };
+const ios = Platform.OS === "ios";
 export default function ProviderButton({
   provider,
   onPress,
@@ -16,7 +17,7 @@ export default function ProviderButton({
 }: ProviderButtonProps) {
   const [appleAvailable, setAppleAvailable] = useState(false);
   useEffect(() => {
-    if (Platform.OS === "ios")
+    if (ios)
       void Apple.isAvailableAsync()
         .then(setAppleAvailable)
         .catch(() => {});
@@ -36,9 +37,12 @@ export default function ProviderButton({
       style={{ opacity: disabled ? 0.4 : 1, marginTop: 8 }}
     >
       {provider === "google" ? (
+        // On iPhone the two buttons share the 396-point welcome column: stacked, the Apple one
+        // fell below the edge of every phone shorter than a Pro Max. Google's wide button will not
+        // draw narrower than about 212 points, so iPhone uses the standard one.
         <GoogleSigninButton
-          style={{ width: 220, height: 48 }}
-          size={GoogleSigninButton.Size.Wide}
+          style={{ width: ios ? 180 : 220, height: 48 }}
+          size={GoogleSigninButton.Size[ios ? "Standard" : "Wide"]}
           color={GoogleSigninButton.Color.Dark}
           onPress={onPress}
           disabled={disabled}
@@ -48,7 +52,7 @@ export default function ProviderButton({
           buttonType={Apple.AppleAuthenticationButtonType.CONTINUE}
           buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE}
           cornerRadius={8}
-          style={{ width: 220, height: 48 }}
+          style={{ width: 206, height: 48 }}
           onPress={onPress}
         />
       )}

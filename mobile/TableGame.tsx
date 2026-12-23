@@ -1462,6 +1462,7 @@ function Game({
                 <PlayerBalls player={0} compact />
               </View>
             </Tap>
+            {(isOnline || !!session.cpu) && chatMenu()}
           </View>
           <View style={s.barCentre} pointerEvents="box-none">
             {/* A match leaves the table to speak: the balls under each name tell the rest. */}
@@ -1508,7 +1509,6 @@ function Game({
             </View>
           </View>
           <View style={[s.barSide, { justifyContent: "flex-end" }]}>
-            {(isOnline || !!session.cpu) && chatMenu()}
             <Tap
               accessibilityRole="button"
               accessibilityLabel="Opponent player card"
