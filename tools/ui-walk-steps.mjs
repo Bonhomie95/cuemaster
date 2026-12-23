@@ -99,7 +99,8 @@ export const walkSteps = [
       await a.see("Piggy bank");
       await a.see("0 / 5,000");
       await snap(a, "17-shop-offers");
-      await a.tap("Close shop");
+      await a.tap("Close shop"); // back to the pass, where the shop was opened from
+      await a.tap("Close daily rewards");
       await a.see("Play Online");
     });
     await check("free play: aim, shoot, settle, leave", async () => {
