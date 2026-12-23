@@ -296,7 +296,7 @@ Play. The server enforces "once per account" for the starter pack and "this seas
 - **Motto:** `The world is your table` (8 Dec, the owner's call: the game is for the world, so no copy leads with one city or country; it replaced "From Lagos to Monaco" everywhere)
 - **Play short description** `Play 3D 8-ball pool online, challenge friends and unlock 14 city tables.`
 - **App Store subtitle** `Online duels & offline drills`
-- **App Store keywords** `multiplayer,friends,8ball,league,spin,trick,shots,practice,physics,sports,challenge,tournaments`
+- **App Store keywords** `multiplayer,friends,league,spin,trick,shots,practice,physics,sports,challenge,tournaments`
 - **App Store promotional text** `Line up a match with a friend, climb 14 city tables and test your touch on a new Daily Aim target each day.`
 - **Category:** Games → Sports (App Store secondary: Board)
 - **Never** use another game's name (such as "8 Ball Pool") in store text.
@@ -304,7 +304,7 @@ Play. The server enforces "once per account" for the starter pack and "this seas
 **Full description for both stores**
 
 ```
-Play 3D pool across 14 cities, from Lagos to Monaco. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Every match and tournament is free to enter.
+The world is your table. Play 3D pool across 14 cities, each with its own table and trick shots. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Every match and tournament is free to enter.
 
 CONTROL THE CUE
 Drag the cue itself to line up a cut, or use the fine-aim wheel for a small adjustment. Pull back for power and add draw, follow or side spin. Watch the ball catch the cushion or rattle in the jaws, then replay a practice shot in slow motion.

@@ -119,7 +119,7 @@ async function version() {
       attributes: {
         description: full,
         keywords:
-          "multiplayer,friends,8ball,league,spin,trick,shots,practice,physics,sports,challenge,tournaments",
+          "multiplayer,friends,league,spin,trick,shots,practice,physics,sports,challenge,tournaments",
         promotionalText:
           "Line up a match with a friend, climb 14 city tables and test your touch on a new Daily Aim target each day.",
         supportUrl: "https://cuemaster-api.onrender.com/legal/support",

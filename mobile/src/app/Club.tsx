@@ -105,7 +105,7 @@ const ENTRY_MS = 1500;
 /** One line under the entry screen's spinner, drawn per launch like its background. */
 const TIPS = [
   "Win in one city to open the next.",
-  "Win your way from Lagos to Monaco.",
+  "Win your way around the world.",
   "Your flag sits beside your name at every table.",
 ];
 const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
