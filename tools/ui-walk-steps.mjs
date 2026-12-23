@@ -1,7 +1,16 @@
 // The screens and buttons the UI walk exercises, in the order a new player meets them.
 // `a` and `b` are two players on two origins; every `check` is one line in the report.
+/** A win deals its prizes one tap at a time; tap through them until the card shows its buttons. */
+const collect = async (p) => {
+  await p.see("VICTORY");
+  await p.until(`(() => {
+    if (document.querySelector('[aria-label="Leave table"]')) return true;
+    [...document.querySelectorAll('[role=button]')].find((e) => /TAP$/.test(e.innerText))?.click();
+    return false;
+  })()`);
+};
 export const walkSteps = [
-  async ({ a, check, enter, snap, unlock }) => {
+  async ({ a, check, enter, sleep, snap, unlock }) => {
     await check("guest entry and the name step", async () => {
       await enter(a);
       await snap(a, "00-welcome-name");
@@ -12,6 +21,7 @@ export const walkSteps = [
     });
     await check("home", async () => {
       await a.see("Vs Computer");
+      await sleep(1500); // the cards land one by one
       await snap(a, "01-home");
     });
     await check("the More menu reaches every other page", async () => {
@@ -173,8 +183,8 @@ export const walkSteps = [
       await b.tap("Table settings");
       await b.tap("Quit match");
       await b.tap("Resign");
-      await a.see("VICTORY");
-      await sleep(3000); // the rewards land one by one
+      await collect(a);
+      await sleep(2000); // then they land together
       await snap(a, "10-victory");
       await a.tap("Leave table");
       await a.see("Choose your venue");
@@ -198,7 +208,7 @@ export const walkSteps = [
       await a.tap("Table settings");
       await a.tap("Quit match");
       await a.tap("Resign");
-      await b.see("VICTORY");
+      await collect(b);
       await b.tap("Leave table");
     });
     await check(
