@@ -32,13 +32,19 @@ import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
 import * as Haptics from "expo-haptics";
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
-import { tableHost, useTableHost, stageHeight } from "./src/render/TableHost";
+import {
+  tableHost,
+  tableHud,
+  useTableHost,
+  stageHeight,
+} from "./src/render/TableHost";
 import CompatibilityTable from "./src/render/CompatibilityTable";
 import { session, skins, encodeReplay } from "./src/game/session";
 import { coinsShort, flag, type Player } from "./src/app/api";
 import { Avatar as Look } from "./src/app/avatar";
 import { Press, Enter, Tap } from "./src/app/motion";
 import { afterMatch, prepareInterstitial } from "./src/app/ads";
+import { newCallouts, type Callout } from "./src/app/callouts";
 import { warn, yourTurn, youBreak } from "./src/app/feedback";
 import { online } from "./src/game/online";
 import { strokePower } from "./src/game/stroke";
@@ -1032,20 +1038,31 @@ function ClockRing({
   );
 }
 /**
- * A call-out under the top bar that fades on its own. A match says only what the moment
- * needs: the player's group, a clock running out, a shot refused for want of a call.
- * `stamp` is when the event happened (0: never), so the same words can show again and an old
- * one stays quiet; without one, the words show whenever they change.
+ * Call-outs under the top bar that fade on their own. A match says only what the moment needs:
+ * the player's group, a clock running out, a shot refused for want of a call. One shows at a
+ * time: two that come up together (a clock running out on the break) take turns, and one that no
+ * longer holds when its turn comes is dropped.
  */
-function Announcement({ text, stamp }: { text: string; stamp?: number }) {
-  const [shown, setShown] = useState("");
-  const motion = React.useRef(new Animated.Value(0)).current;
+function Announcements({ items }: { items: Callout[] }) {
+  const [shown, setShown] = useState(-1);
+  const motion = useRef(new Animated.Value(0)).current;
+  const live = useRef(items);
+  live.current = items;
+  const seen = useRef<string[]>([]).current;
+  const queue = useRef<number[]>([]).current;
+  const advance = () => {
+    let next = queue.shift() ?? -1;
+    while (next >= 0 && !live.current[next].text) next = queue.shift() ?? -1;
+    setShown(next);
+  };
   useEffect(() => {
-    motion.stopAnimation();
+    for (const i of newCallouts(items, seen, Date.now()))
+      if (i !== shown && !queue.includes(i)) queue.push(i);
+    if (shown < 0 || !items[shown].text) advance();
+  }, [items.map((c) => `${c.stamp ?? ""}|${c.text}`).join("\n")]);
+  useEffect(() => {
+    if (shown < 0) return;
     motion.setValue(0);
-    const fresh = stamp === undefined || Date.now() - stamp < 1500;
-    setShown(fresh ? text : "");
-    if (!text || !fresh) return;
     const animation = Animated.sequence([
       Animated.timing(motion, {
         toValue: 1,
@@ -1060,18 +1077,19 @@ function Announcement({ text, stamp }: { text: string; stamp?: number }) {
       }),
     ]);
     animation.start(({ finished }) => {
-      if (finished) setShown("");
+      if (finished) advance();
     });
     return () => animation.stop();
-  }, [text, stamp, motion]);
-  if (!shown) return null;
+  }, [shown]);
+  if (shown < 0 || !items[shown].text) return null;
   return (
     <Animated.View
       pointerEvents="none"
       accessibilityLiveRegion="assertive"
       style={{
         position: "absolute",
-        top: 94,
+        // Clear of the connection banner, which sits right under the player cards.
+        top: 102,
         alignSelf: "center",
         zIndex: 20,
         opacity: motion,
@@ -1100,7 +1118,7 @@ function Announcement({ text, stamp }: { text: string; stamp?: number }) {
           letterSpacing: 2,
         }}
       >
-        {shown}
+        {items[shown].text}
       </Text>
     </Animated.View>
   );
@@ -1323,13 +1341,7 @@ function Game({
   };
   // Both players share one slim bar above the table and the shot controls ride the side rails,
   // the reference game's layout, so the table keeps as much of the screen as its shape allows.
-  session.hud = {
-    // A clear band of cloth-free space under the player strips; they must never touch the rail.
-    top: 8 + insets.top + bands.top + 22,
-    bottom: 6 + insets.bottom + 34,
-    left: 26 + insets.left + 48,
-    right: 22 + insets.right + 58,
-  };
+  session.hud = tableHud(insets, bands.top);
   return (
     <View style={s.root} pointerEvents="box-none">
       <StatusBar hidden />
@@ -1338,20 +1350,22 @@ function Game({
         style={[s.stage, { height: tableHeight, maxWidth: 1700 }]}
         pointerEvents="box-none"
       >
-        <Announcement
-          text={
-            session.progress.groups[0]
-              ? `YOU ARE ${session.progress.groups[0].toUpperCase()}`
-              : ""
-          }
+        <Announcements
+          items={[
+            {
+              text: session.progress.groups[0]
+                ? `YOU ARE ${session.progress.groups[0].toUpperCase()}`
+                : "",
+            },
+            {
+              text: session.timedOutBy ? "BALL IN HAND" : "TIME’S UP",
+              stamp: session.timedOut,
+            },
+            { text: "CALL A POCKET", stamp: session.callRefused },
+            { text: breaker },
+            { text: ballInHand },
+          ]}
         />
-        <Announcement
-          text={session.timedOutBy ? "BALL IN HAND" : "TIME’S UP"}
-          stamp={session.timedOut}
-        />
-        <Announcement text="CALL A POCKET" stamp={session.callRefused} />
-        <Announcement text={breaker} />
-        <Announcement text={ballInHand} />
         {isOnline && online.match && (
           <VsIntro
             until={online.match.introUntil}
@@ -1394,7 +1408,8 @@ function Game({
             session.shots === 0 &&
             !session.cpuTurn &&
             !session.running &&
-            Date.now() > Math.max(cpuIntro, online.match?.introUntil ?? 0)
+            // After "YOU BREAK" has faded, so a first match never shows two instructions at once.
+            Date.now() > (introUntil && introUntil + 2600)
           }
         />
         {isOnline &&
@@ -1497,15 +1512,18 @@ function Game({
                     {foulShort(session.progress.foul)}
                   </Text>
                 )}
-              {!competitive && !session.running && !!session.coach && (
-                <Text
-                  style={s.coachLabel}
-                  numberOfLines={2}
-                  accessibilityLiveRegion="polite"
-                >
-                  COACH · {session.coach}
-                </Text>
-              )}
+              {!competitive &&
+                !session.running &&
+                !session.placement &&
+                !!session.coach && (
+                  <Text
+                    style={s.coachLabel}
+                    numberOfLines={2}
+                    accessibilityLiveRegion="polite"
+                  >
+                    COACH · {session.coach}
+                  </Text>
+                )}
             </View>
           </View>
           <View style={[s.barSide, { justifyContent: "flex-end" }]}>
@@ -1624,18 +1642,28 @@ function Game({
           </View>
         </View>
         <View
-          style={[s.bottomCentre, { bottom: 6 + insets.bottom }]}
+          style={[s.bottomCentre, { bottom: 2 + insets.bottom }]}
           pointerEvents="box-none"
         >
           {session.drill === "break" &&
           session.shots === 0 &&
           !session.cpuTurn &&
           !session.running &&
+          !session.placement &&
           !session.progress.breakChoice ? (
-            <Button
-              label="Place break cue"
+            <Tap
+              accessibilityRole="button"
+              accessibilityLabel="Place break cue"
+              hitSlop={8}
               onPress={() => session.pickUpCue()}
-            />
+              style={({ pressed }) => [
+                s.replayPill,
+                { marginLeft: 0 },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Text style={s.replayPillText}>PLACE CUE BALL</Text>
+            </Tap>
           ) : null}
           {/* Potted balls line up on the bottom rail in the order they dropped, like a table's
               ball return, so a ball potted on an open table is seen before groups are decided. */}

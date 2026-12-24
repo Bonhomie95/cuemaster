@@ -5,6 +5,11 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import {
+  useSafeAreaInsets,
+  type EdgeInsets,
+} from "react-native-safe-area-context";
+import { session } from "../game/session";
 import { Canvas } from "./Canvas";
 import { Scene } from "./Scene";
 import { warmTextures } from "./textures";
@@ -72,6 +77,17 @@ export function useTableHost() {
 export const stageHeight = (width: number, height: number) =>
   Platform.OS === "web" ? Math.min(height, width * 0.5625) : height;
 
+/**
+ * How far the table keeps from each edge of the screen: the player cards (`bar` is their height)
+ * and a clear band above it, the power, spin and aim controls at its sides.
+ */
+export const tableHud = (insets: EdgeInsets, bar = 54) => ({
+  top: 8 + insets.top + bar + 22,
+  bottom: 6 + insets.bottom + 34,
+  left: 26 + insets.left + 48,
+  right: 22 + insets.right + 58,
+});
+
 class SceneBoundary extends React.Component<
   { children: React.ReactNode; onError: (message: string) => void },
   { error: string | null }
@@ -97,6 +113,10 @@ export function TableHost() {
   const win = useWindowDimensions();
   const width = Math.max(win.width, win.height),
     height = Math.min(win.width, win.height);
+  const insets = useSafeAreaInsets();
+  // The scene is drawn before any match opens; without this its first picture has the table
+  // sitting under the player cards.
+  if (!host.ready && !host.active) session.hud = tableHud(insets);
   const mountedAt = useRef(Date.now());
   // Bake the textures in small background steps first; mounting the scene before that would
   // generate them in one blocking go on the JS thread and freeze the welcome screen.

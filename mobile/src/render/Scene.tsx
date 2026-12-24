@@ -912,6 +912,7 @@ function Camera() {
   const { camera, size } = useThree();
   const desired = useMemo(() => new T.Vector3(), []);
   const look = useRef(new T.Vector3());
+  const placed = useRef(false);
   useFrame((_, dt) => {
     const cam = camera as T.PerspectiveCamera;
     const b =
@@ -945,7 +946,9 @@ function Camera() {
     cam.up.set(0, 1, 0);
     look.current.set(-offsetX, 0, -offsetZ);
     desired.set(-offsetX, dist * c, -offsetZ + dist * Math.sin(TILT));
-    camera.position.lerp(desired, 1 - Math.exp(-dt * 9));
+    // The first picture is already framed; only later changes of view glide.
+    camera.position.lerp(desired, placed.current ? 1 - Math.exp(-dt * 9) : 1);
+    placed.current = true;
     camera.lookAt(look.current);
   });
   return null;
