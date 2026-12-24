@@ -343,8 +343,7 @@ Optional in-app purchases and reward videos. Coins and rubies are in-game items 
    https://cuemaster-api.onrender.com/legal/odds
 5. Daily Aim allows one free shot a day. The server replays the shot to check where the cue ball stopped relative to the daily target.
    The daily prize wheel gives one free spin a day and up to three more for an optional video;
-   spins are never sold, and the odds are on the same page as the crates'. (Leave this sentence
-   out for a build without the wheel: Play 18 to 23, iPhone 24 to 30.)
+   spins are never sold, and the odds are on the same page as the crates'.
 6. Online matches and matches with a friend take the coin entry shown on the city card, and the
    winner receives both entries. If a match cannot finish, each player gets the entry back. Matches
    against the computer or on one phone, and all tournaments, are free. Event placement awards are
