@@ -63,7 +63,7 @@ ${stores(code)}
       return res.redirect(302, process.env.APP_STORE_URL);
     res.type("html").send(
       page(`<h1>The world is your table.</h1>
-<p>14 cities. Every table is free to enter.</p>${stores()}`),
+<p>14 cities, online and with friends.</p>${stores()}`),
     );
   });
 }

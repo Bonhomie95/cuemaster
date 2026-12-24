@@ -81,7 +81,7 @@ def feature_graphic():
     d.text((56, 150), "CUE", font=logo, fill=(255, 253, 243))
     d.text((56 + d.textlength("CUE", font=logo), 150), "MASTER", font=logo, fill=(255, 208, 91))
     d.text((60, 255), "The world is your table.", font=ImageFont.truetype(SEMI, 34), fill=(255, 253, 243))
-    d.text((60, 305), "Fourteen cities. Online rivals. Free entry.", font=ImageFont.truetype(SEMI, 22), fill=(169, 196, 214))
+    d.text((60, 305), "Fourteen cities. Online rivals. One billion-coin table.", font=ImageFont.truetype(SEMI, 22), fill=(169, 196, 214))
     return out.convert("RGB")
 
 

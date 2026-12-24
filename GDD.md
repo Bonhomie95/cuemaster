@@ -508,7 +508,8 @@ annual qualification.
 ## 10. PROGRESSION AND STORE
 
 Public wins count toward weekly leagues. Verified wins and levels open
-city tables. Matches and events are free to enter.
+city tables. Online and friends' matches take the city's coin entry and the winner
+receives both; other matches and events are free to enter.
 
 Players can earn coins and rubies in challenges, missions, the seasonal
 pass and events. Both currencies can permanently unlock cues. The store

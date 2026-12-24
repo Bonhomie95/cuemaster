@@ -27,7 +27,7 @@ test("the shared /play link sends each phone to its own store and shows both but
   );
   assert.equal(desktop.status, 200);
   const html = await desktop.text();
-  assert.match(html, /Every table is free to enter/);
+  assert.match(html, /14 cities, online and with friends/);
   assert.match(html, /Get it on Google Play/);
   assert.match(html, /Download on the App Store/);
 });
