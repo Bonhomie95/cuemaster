@@ -325,6 +325,8 @@ const s = StyleSheet.create({
   other: {
     width: 64,
     height: 32,
+    // Android pads a text box by default, which cut this one's text in half.
+    paddingVertical: 0,
     borderRadius: 9,
     borderWidth: 1,
     borderColor: "#ffffff24",

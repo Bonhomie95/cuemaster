@@ -756,7 +756,7 @@ function Wheel({
 export function SpinWheel(props: DailyProps) {
   const { today, busy, error, setError, run, apply, reload } = useBoard(props);
   const stage = useStage();
-  const size = Math.round(Math.max(170, Math.min(270, stage.height - 172)));
+  const size = Math.round(Math.max(170, Math.min(270, stage.height - 184)));
   const now = useNow(30000);
   const turn = useRef(new Animated.Value(0)).current;
   const glow = useRef(new Animated.Value(0)).current;
