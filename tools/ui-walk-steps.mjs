@@ -141,8 +141,6 @@ export const walkSteps = [
       );
       await a.see("Monaco");
       await a.tap("Dismiss message"); // the "Match forfeited." toast, for a clean picture
-      await sleep(700);
-      await snap(a, "06b-venues");
     });
   },
   async ({ a, b, check, enter, snap, sleep, city, unlock }) => {
@@ -154,6 +152,11 @@ export const walkSteps = [
     });
     await check(`online: both queue at ${city} and meet`, async () => {
       await a.tap("Play a player online");
+      await a.eval(
+        `(() => { const b = document.querySelector('[aria-label^="Enter ${city}"]'); let d = b; while (d && d.scrollWidth <= d.clientWidth + 1) d = d.parentElement; if (d) d.scrollLeft += b.getBoundingClientRect().left - d.getBoundingClientRect().left - 20; })()`,
+      );
+      await sleep(700);
+      await snap(a, "06b-venues");
       await a.tap(`Enter ${city}`);
       await a.see("FINDING AN OPPONENT");
       await snap(a, "07-searching");
