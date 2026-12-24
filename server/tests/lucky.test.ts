@@ -51,7 +51,7 @@ async function guest() {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${created.token}`,
-        "X-CueMaster-Competition": "2",
+        "X-CueMaster-Competition": "3",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     }).then(async (r) => ({
@@ -71,7 +71,7 @@ test("only one verified attempt counts, even on simultaneous submissions", async
     assert.deepEqual(board.lucky.target, dailyTarget(day));
     assert.equal(board.lucky.free, 1);
     assert.equal(board.spin, undefined);
-    assert.equal(board.slots, undefined);
+    assert.deepEqual(board.slots, { held: 0, max: 4 });
     assert.equal((await send("2000-01-01")).status, 409);
     const results = await Promise.all([send(day), send(day)]);
     assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);

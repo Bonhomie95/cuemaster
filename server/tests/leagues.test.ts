@@ -68,25 +68,28 @@ test("the top zone needs a win, the bottom zone drops a tier, and Bronze and Dia
     LEAGUES.map((l) => l.name),
     ["Bronze", "Silver", "Gold", "Platinum", "Diamond"],
   );
-  const up = { result: "promoted", tier: 2 };
+  const up = { result: "promoted", tier: 2, crate: "silver" };
   assert.deepEqual(outcome(0, 50, 1, 500), up);
   assert.deepEqual(outcome(9, 50, 1, 1), up);
-  const stay = { result: "stayed", tier: 1 };
+  const stay = { result: "stayed", tier: 1, crate: null };
   assert.deepEqual(outcome(10, 50, 1, 900), stay);
   assert.deepEqual(outcome(0, 50, 1, 0), stay, "no win, no promotion");
   assert.deepEqual(outcome(39, 50, 1, 0), stay);
   assert.deepEqual(outcome(40, 50, 1, 0), {
     result: "relegated",
     tier: 0,
+    crate: null,
   });
   assert.deepEqual(outcome(49, 50, 0, 0), {
     result: "stayed",
     tier: 0,
+    crate: null,
   });
   const top = LEAGUES.length - 1;
   assert.deepEqual(outcome(0, 50, top, 10), {
     result: "promoted",
     tier: top,
+    crate: "master",
   });
 });
 
@@ -155,7 +158,7 @@ async function entryOf(playerId: string, wins = 0) {
 }
 
 test(
-  "a finished week settles on the player's first request: the top zone goes up, the bottom down, once",
+  "a finished week settles on the player's first request: the top zone goes up with a crate, the bottom down, once",
   skip,
   async () => {
     const [top, low] = [await guestToken(), await guestToken()];
@@ -193,9 +196,16 @@ test(
         );
       }
       const doc = await (await players()).findOne({ _id: topId });
+      assert.deepEqual(
+        doc.crates.map((c: any) => c.tier),
+        ["silver"],
+        "one crate, from Silver's table, however many requests raced",
+      );
       assert.equal(doc.leagueWeek, week);
       const again = await call(top, "/me/league");
       assert.equal(again.body.tier, 2);
+      assert.equal(again.body.last.granted.crate.tier, "silver");
+      assert.equal((await me(top)).crates, 1, "asking again pays nothing");
 
       const relegated = (await call(low, "/me/league")).body;
       assert.deepEqual(

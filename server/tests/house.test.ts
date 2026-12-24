@@ -107,6 +107,7 @@ test("with nobody waiting, a house player is seated after the wait and plays its
     const after = await players.findOne({ _id: m.opponent.id });
     assert.equal(after.stats.onlineWins, opponent.stats.onlineWins + 1);
     assert.equal(after.trophies, opponent.trophies + 24);
+    assert.ok(!after.crates?.length, "the house collects no crates");
     a.ws.close();
   } finally {
     await mongo.close();

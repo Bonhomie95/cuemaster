@@ -9,6 +9,7 @@ import {
   showAdPrivacyOptions,
 } from "./ads";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Rewards from "./Rewards";
 import Welcome from "./Welcome";
 import InviteCard from "./Invite";
 import Shop from "./Shop";
@@ -115,6 +116,7 @@ type Page =
   | "profile"
   | "matches"
   | "cues"
+  | "rewards"
   | "leaderboard"
   | "blocked"
   | "shop"
@@ -995,13 +997,19 @@ function ClubBody() {
             ? "You win"
             : `${rival} wins`,
         xp: r.xp || 0,
+        crate: r.crate,
         note: !launch.opponent
           ? "Pass & play"
           : unverified
             ? "Replay verification failed."
-            : winner === 0
-              ? ""
-              : eightBallNote(session.progress, rival) || "",
+            : winner === 0 && !r.crate
+              ? // No crate on a win: the four slots are full, or today's crates are spent.
+                (r.player.crates || 0) >= 4
+                ? "Crate slots full. Open one to make room."
+                : "No more crates today."
+              : winner === 0
+                ? ""
+                : eightBallNote(session.progress, rival) || "",
       });
     });
   useEffect(
@@ -1750,6 +1758,11 @@ function ClubBody() {
               initialTab={shopTab}
               onClose={() => setPage(shopFrom)}
             />
+          ) : page === "rewards" ? (
+            <Rewards
+              onPlayer={setPlayer}
+              onShop={sells ? () => showShop("rubies") : undefined}
+            />
           ) : page === "leaderboard" || page === "blocked" ? (
             <AccountCenter
               key={page}
@@ -1841,6 +1854,7 @@ function ClubBody() {
               onShop={() => {
                 showShop("offers");
               }}
+              onRewards={() => setPage("rewards")}
               onMore={() => setPage("more")}
             />
           ) : (
@@ -2016,7 +2030,7 @@ function ClubBody() {
                     <NavRow
                       icon="bell"
                       label="Reminders"
-                      detail="Free coins and daily streaks"
+                      detail="Crate ready, free coins, your streak"
                       onPress={() =>
                         void enableReminders().then((on) =>
                           setToast(
@@ -2123,6 +2137,11 @@ function ClubBody() {
                       icon="external-link"
                       label="Delete your account on the web"
                       url={config.urls?.deleteAccount}
+                    />
+                    <NavRow
+                      icon="percent"
+                      label="Reward odds"
+                      url={config.urls?.odds}
                     />
                     <Text style={u.fine}>
                       CUEMASTER {version} · COINS ARE VIRTUAL ITEMS, NOT MONEY
@@ -2434,6 +2453,7 @@ const TITLES: Partial<Record<Page, string>> = {
   profile: "Profile",
   matches: "Play",
   cues: "Cues",
+  rewards: "Crates",
   leaderboard: "Leaderboard",
   blocked: "Blocked players",
   shop: "Shop",

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { MongoClient } from "mongodb";
 import { dailyKey } from "../src/catalog";
 import { currentSeason } from "../src/season";
+import { CRATES, SLOTS } from "../src/rewards";
 import {
   DAILY,
   nextStreakDay,
@@ -19,10 +20,16 @@ const POT = [{ angle: -Math.PI / 2, power: 0.22, side: 0, top: 0 }];
 const shift = (days: number) =>
   dailyKey(new Date(Date.now() + days * 86400000));
 
+/** Something the server can actually pay: whole amounts and a crate tier that exists. */
 function assertPayable(r: Reward) {
-  assert.ok((r.coins || 0) + (r.rubies || 0) > 0, JSON.stringify(r));
+  assert.ok((r.coins || 0) + (r.rubies || 0) > 0 || r.crate, JSON.stringify(r));
   for (const n of [r.coins || 0, r.rubies || 0])
     assert.ok(Number.isInteger(n) && n >= 0, JSON.stringify(r));
+  if (r.crate)
+    assert.ok(
+      CRATES.some((c) => c.tier === r.crate),
+      `unknown crate ${r.crate}`,
+    );
 }
 
 test("the streak advances on consecutive days, wraps after day seven and resets after a gap", () => {
@@ -78,7 +85,7 @@ test("missions are distinct, stable for a player and a day, and always include a
   }
 });
 
-test("daily rewards always specify positive fixed amounts", () => {
+test("every daily reward is something the server can pay", () => {
   [
     ...DAILY.streak,
     ...DAILY.lucky.prizes.map((p) => p.reward),
@@ -104,6 +111,15 @@ test("pass tiers are 250 XP apart and premium is worth far more than free", () =
   assert.ok(premium.coins >= 2 * free.coins);
   assert.ok(premium.rubies >= 5 * free.rubies);
   [...DAILY.pass.free, ...DAILY.pass.premium].forEach(assertPayable);
+  assert.ok(
+    DAILY.pass.premium.every((r) => !r.crate),
+    "the track bought with money never pays a random crate",
+  );
+  // Keeping the slots full must never beat opening the crates.
+  for (const c of CRATES) {
+    const coins = (DAILY.crateFallbackCoins as Record<string, number>)[c.tier];
+    assert.ok(coins > 0 && coins <= (c.coins[0] + c.coins[1]) / 2, c.tier);
+  }
 });
 
 const skip = { skip: !process.env.TEST_MONGODB_DB };
@@ -124,12 +140,13 @@ async function guest() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ adultConfirmed: true }),
   }).then((r) => r.json());
-  const call = (path: string, method = "GET", body?: unknown) =>
+  const call = (path: string, method = "GET", body?: unknown, extra = {}) =>
     fetch(base + path, {
       method,
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${created.token}`,
+        ...extra,
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     }).then(async (r) => ({
@@ -227,8 +244,105 @@ test(
         assert.equal(t.spin.free + t.spin.tokens, 0);
         assert.deepEqual(t.spin.segments, []);
         assert.equal(t.lucky.free + t.lucky.tokens, 0);
-        assert.ok(t.slots.held < t.slots.max);
+        assert.deepEqual(t.slots, { held: 0, max: SLOTS });
+        assert.equal(t.streak.rewards[4].crate.tier, "club");
       }
+    } finally {
+      await call("/me", "DELETE", { confirm: "DELETE" });
+    }
+  },
+);
+
+test(
+  "a crate reward with every slot full pays its stated coins instead",
+  skip,
+  async () => {
+    const { id, call } = await guest();
+    try {
+      const full = Array.from({ length: SLOTS }, () => ({
+        id: randomUUID(),
+        tier: "practice",
+        earnedAt: new Date(),
+        hoursOff: 0,
+      }));
+      await edit(id, {
+        crates: full,
+        loginStreak: { day: 4, date: shift(-1) },
+      });
+      const board = (await call("/me/today")).body;
+      assert.equal(
+        board.streak.rewards[4].crate.fallbackCoins,
+        DAILY.crateFallbackCoins.club,
+        "the fallback is stated before the claim",
+      );
+      assert.deepEqual(board.slots, { held: SLOTS, max: SLOTS });
+      const club = await call("/me/streak/claim", "POST", {});
+      assert.equal(club.body.day, 5);
+      assert.equal(club.body.granted.crate, null);
+      assert.deepEqual(club.body.granted.fallback, {
+        tier: "club",
+        name: "Club crate",
+        coins: DAILY.crateFallbackCoins.club,
+      });
+      assert.equal(
+        club.body.player.coins,
+        1000 + DAILY.crateFallbackCoins.club,
+      );
+      assert.equal(club.body.player.crates, SLOTS);
+
+      // With a slot free, the same kind of reward is a real crate.
+      await edit(id, {
+        crates: full.slice(1),
+        loginStreak: { day: 6, date: shift(-1) },
+      });
+      const big = await call("/me/streak/claim", "POST", {});
+      assert.equal(big.body.day, 7);
+      assert.deepEqual(big.body.granted.crate, {
+        tier: "silver",
+        name: "Silver crate",
+      });
+      assert.equal(big.body.granted.fallback, null);
+      assert.equal(big.body.granted.rubies, 5);
+      assert.equal(big.body.player.crates, SLOTS);
+      assert.equal(big.body.player.rubies, 5);
+    } finally {
+      await call("/me", "DELETE", { confirm: "DELETE" });
+    }
+  },
+);
+
+test(
+  "a 1.0.3 app that cannot draw crates is shown and paid coins in their place",
+  skip,
+  async () => {
+    const { id, call } = await guest();
+    const version = (n: string) => ({ "X-CueMaster-Competition": n });
+    try {
+      await edit(id, { loginStreak: { day: 4, date: shift(-1) } });
+      const board = (await call("/me/today", "GET", undefined, version("2")))
+        .body;
+      const rewards = [
+        ...board.streak.rewards,
+        ...board.lucky.rings,
+        board.missions.bonus.reward,
+        ...board.pass.rewards.flatMap((t: any) => [t.free, t.premium]),
+      ];
+      for (const r of rewards) {
+        assert.equal(r.crate, null);
+        assert.ok(r.coins + r.rubies > 0, JSON.stringify(r));
+      }
+      assert.deepEqual(
+        [board.streak.rewards[4].coins, board.streak.rewards[6].coins],
+        [200, 500],
+      );
+      const claim = await call("/me/streak/claim", "POST", {}, version("2"));
+      assert.equal(claim.body.granted.coins, 200);
+      assert.equal(claim.body.player.coins, 1200);
+      assert.equal(claim.body.player.crates, 0);
+      const now = (await call("/me/today", "GET", undefined, version("3")))
+        .body;
+      assert.equal(now.streak.rewards[4].crate.tier, "club");
+      assert.equal(now.lucky.rings[1].crate.tier, "silver");
     } finally {
       await call("/me", "DELETE", { confirm: "DELETE" });
     }
@@ -351,7 +465,7 @@ test(
         );
       const bonus = await call("/me/missions/bonus", "POST", {});
       assert.equal(bonus.status, 200, JSON.stringify(bonus.body));
-      assert.equal(bonus.body.granted.coins, DAILY.missions.bonus.reward.coins);
+      assert.equal(bonus.body.granted.crate.tier, "silver");
       assert.equal(bonus.body.granted.passXp, DAILY.missions.bonus.passXp);
       assert.equal(bonus.body.today.missions.bonus.claimed, true);
       assert.equal((await call("/me/missions/bonus", "POST", {})).status, 409);

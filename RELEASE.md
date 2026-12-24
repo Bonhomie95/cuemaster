@@ -336,12 +336,16 @@ Optional in-app purchases and reward videos. Coins and rubies are in-game items 
    named player profiles, on the same server under the same rules; the Terms of Service state
    this ("Online opponents"). The separate Vs Computer mode is labelled HOUSE in the game.
 3. Optional purchases include coins, rubies, the starter pack, a seasonal pass and the displayed piggy bank balance. Cues unlock permanently.
-4. Daily Aim allows one free shot a day. The server replays the shot to check where the cue ball stopped relative to the daily target.
-5. Online matches and matches with a friend take the coin entry shown on the city card, and the
+4. Reward crates are earned by winning and by daily play; they are never sold, and no purchase
+   includes one. A crate's contents are fixed when it is earned. Rubies or an optional rewarded
+   video only shorten its timer. The paid pass track gives fixed coins and rubies. The odds:
+   https://cuemaster-api.onrender.com/legal/odds
+5. Daily Aim allows one free shot a day. The server replays the shot to check where the cue ball stopped relative to the daily target.
+6. Online matches and matches with a friend take the coin entry shown on the city card, and the
    winner receives both entries. If a match cannot finish, each player gets the entry back. Matches
    against the computer or on one phone, and all tournaments, are free. Event placement awards are
    fixed in-game items. Coins and rubies cannot be cashed out, transferred or used outside the game.
-6. Account deletion: Profile → Delete account, or
+7. Account deletion: Profile → Delete account, or
    https://cuemaster-api.onrender.com/legal/delete-account
 ```
 

@@ -291,7 +291,7 @@ async function walk(size) {
       .updateMany(
         { createdAt: { $gte: born } },
         {
-          $max: { xp: 100, "venueWins.heritage": 2 },
+          $max: { xp: 100, "venueWins.heritage": 2, rubies: 60 },
           $set: { selectedTable: "riviera" },
         },
       )

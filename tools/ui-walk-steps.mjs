@@ -192,6 +192,39 @@ export const walkSteps = [
       await a.tap("Leave table");
       await a.see("Choose your venue");
     });
+    await check(
+      "crate: the win's crate starts, then rubies open it",
+      async () => {
+        await a.tap("Home");
+        await a.see("1 crate");
+        await a.tap("Crates");
+        await a.see("Start unlock");
+        await a.tap("Start unlock");
+        await a.see(/\d+[ms] left/);
+        await snap(a, "20-crates");
+        // Rubies come from the walk's database access; without it the timer is the last thing to see.
+        if (await a.eval("/Open now/.test(document.body.innerText)")) {
+          if (process.env.WALK_MONGO) {
+            await a.tap("Open now");
+            await a.see("TAP", 8000);
+            await snap(a, "21-crate-prize");
+            await a.until(`(() => {
+            if (document.querySelector('[aria-label="Collect"]')) return true;
+            [...document.querySelectorAll('[role=button]')].find((e) => /TAP$/.test(e.innerText))?.click();
+            return false;
+          })()`);
+            await sleep(900);
+            await snap(a, "22-crate-open");
+            await a.tap("Collect");
+            await a.until(
+              "!/Start unlock|Open now/.test(document.body.innerText)",
+            );
+          }
+        } else throw Error("no ruby price on an unlocking crate");
+        await a.tap("Home");
+        await a.tap("Play Online");
+      },
+    );
     await check("friend table by code", async () => {
       await a.tap("Play a friend with a room code");
       await a.tap(`Enter ${city}`);

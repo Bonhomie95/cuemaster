@@ -512,7 +512,9 @@ city tables. Online and friends' matches take the city's coin entry and the winn
 receives both; other matches and events are free to enter.
 
 Players can earn coins and rubies in challenges, missions, the seasonal
-pass and events. Both currencies can permanently unlock cues. The store
+pass and events. Both currencies can permanently unlock cues. A win also seals
+a reward crate: it opens on a timer, an hour sooner per rewarded video, or at
+once for one ruby per hour left. Crates are earned, never sold. The store
 shows fixed grants for each optional pack. The server checks the receipt
 and credits it once. See RELEASE.md for the product list.
 

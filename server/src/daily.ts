@@ -3,6 +3,13 @@ import type { Express, RequestHandler } from "express";
 import type { Db, Document } from "mongodb";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import {
+  SLOTS,
+  crateByTier,
+  newCrate,
+  showsCrates,
+  type Crate,
+} from "./rewards";
 import { currentSeason } from "./season";
 import { dailyKey } from "./catalog";
 import { LUCKY, dailyTarget } from "../../mobile/src/physics/engine";
@@ -17,7 +24,10 @@ import { LUCKY, dailyTarget } from "../../mobile/src/physics/engine";
  * itself, such as a verified win or completed drill.
  */
 
-export type Reward = { coins?: number; rubies?: number };
+export type CrateTier =
+  "practice" | "club" | "silver" | "gold" | "champion" | "master";
+/** A reward as the tables describe it. Crates are named by type; what is inside stays a surprise. */
+export type Reward = { coins?: number; rubies?: number; crate?: CrateTier };
 /** Events the server has verified for itself. Nothing a device merely reports may become one. */
 export type MissionEvent =
   | "match_played"
@@ -54,21 +64,26 @@ export const DAILY: {
     dailyShot: number;
     streakClaim: number;
   };
+  /**
+   * What a crate reward pays when every slot is full, or in an app that cannot draw crates.
+   * Never more than the crate is worth on average, so full slots are never the better deal.
+   */
+  crateFallbackCoins: Record<CrateTier, number>;
 } = {
   streak: [
     { coins: 100 },
     { coins: 150 },
     { rubies: 2 },
     { coins: 250 },
-    { coins: 200 },
+    { crate: "club" },
     { coins: 400 },
-    { coins: 500, rubies: 5 },
+    { crate: "silver", rubies: 5 },
   ],
   gift: { hours: 4, coins: 100 },
   lucky: {
     prizes: [
       { label: "Bullseye", reward: { coins: 1000, rubies: 5 } },
-      { label: "Inner ring", reward: { coins: 500 } },
+      { label: "Inner ring", reward: { crate: "silver" } },
       { label: "Middle ring", reward: { coins: 200 } },
       { label: "Outer ring", reward: { coins: 50 } },
     ],
@@ -128,7 +143,7 @@ export const DAILY: {
         passXp: 150,
       },
     ],
-    bonus: { reward: { coins: 500 }, passXp: 100 },
+    bonus: { reward: { crate: "silver" }, passXp: 100 },
   },
   // One row per tier; tier n is reached at n × xpPerTier pass XP.
   pass: {
@@ -141,7 +156,7 @@ export const DAILY: {
       { rubies: 2 },
       { coins: 150 },
       { coins: 250 },
-      { coins: 200 },
+      { crate: "club" },
       { coins: 200 },
       { rubies: 3 },
       { coins: 250 },
@@ -149,7 +164,7 @@ export const DAILY: {
       { coins: 200 },
       { coins: 300 },
       { rubies: 3 },
-      { coins: 500 },
+      { crate: "silver" },
       { coins: 300 },
       { coins: 350 },
       { coins: 300 },
@@ -157,14 +172,15 @@ export const DAILY: {
       { coins: 350 },
       { coins: 400 },
       { coins: 350 },
-      { coins: 900 },
+      { crate: "gold" },
       { rubies: 5 },
       { coins: 400 },
       { coins: 450 },
       { coins: 400 },
       { coins: 500 },
-      { coins: 900 },
+      { crate: "gold" },
     ],
+    // Bought with money, so always fixed amounts: a crate's contents are random.
     premium: [
       { rubies: 5 },
       { coins: 300 },
@@ -199,6 +215,14 @@ export const DAILY: {
     ],
   },
   passXp: { cpuMatch: 15, verifiedWin: 40, dailyShot: 30, streakClaim: 20 },
+  crateFallbackCoins: {
+    practice: 80,
+    club: 200,
+    silver: 500,
+    gold: 900,
+    champion: 1800,
+    master: 4000,
+  },
 };
 
 const DAY_MS = 86400000;
@@ -242,10 +266,21 @@ export const tierOf = (xp: number) =>
     Math.floor(Math.max(0, xp) / DAILY.pass.xpPerTier),
   );
 
+/** A reward for the client: crate type and its full-slots coins, never what it holds. */
 export const publicReward = (r: Reward) => ({
   coins: r.coins || 0,
   rubies: r.rubies || 0,
+  crate: r.crate
+    ? {
+        tier: r.crate,
+        name: crateByTier(r.crate).name,
+        fallbackCoins: DAILY.crateFallbackCoins[r.crate],
+      }
+    : null,
 });
+/** The same reward for an app that cannot draw a crate: its coins instead. */
+const inCoins = ({ crate, ...r }: Reward): Reward =>
+  crate ? { ...r, coins: (r.coins || 0) + DAILY.crateFallbackCoins[crate] } : r;
 
 /** Pass progress belongs to one season: the first XP of a new season starts a fresh track. */
 function passStages(xp: number, now = new Date()) {
@@ -290,18 +325,54 @@ function missionStages(event: MissionEvent, n: number, date = dailyKey()) {
   ];
 }
 
+/**
+ * Pipeline stages that pay one reward, plus optional pass XP, inside the caller's atomic write.
+ * A crate goes into a free slot; with every slot full it pays its fallback coins instead. The
+ * slot count is read inside the write, never from the copy of the player the request started
+ * with, so two claims landing together cannot both squeeze into the last slot.
+ */
 export function grant(reward: Reward, passXp = 0, now = new Date()) {
-  const amount = publicReward(reward);
+  const crate: Crate | null = reward.crate ? newCrate(reward.crate, now) : null;
+  const fallback = reward.crate ? DAILY.crateFallbackCoins[reward.crate] : 0;
+  const held = { $ifNull: ["$crates", []] };
+  const room = { $lt: [{ $size: held }, SLOTS] };
   const stages: Document[] = [
     {
       $set: {
-        coins: { $add: [{ $ifNull: ["$coins", 0] }, amount.coins] },
-        rubies: { $add: [{ $ifNull: ["$rubies", 0] }, amount.rubies] },
+        coins: {
+          $add: [
+            { $ifNull: ["$coins", 0] },
+            reward.coins || 0,
+            crate ? { $cond: [room, 0, fallback] } : 0,
+          ],
+        },
+        rubies: { $add: [{ $ifNull: ["$rubies", 0] }, reward.rubies || 0] },
+        ...(crate
+          ? {
+              crates: {
+                $cond: [room, { $concatArrays: [held, [crate]] }, held],
+              },
+            }
+          : {}),
       },
     },
     ...(passXp ? passStages(passXp, now) : []),
   ];
-  return { stages, paid: (_after: unknown) => ({ ...amount, passXp }) };
+  /** What the write actually paid, read back from the document it produced. */
+  const paid = (after: any) => {
+    const placed =
+      !!crate && (after.crates || []).some((c: Crate) => c.id === crate.id);
+    const name = crate ? crateByTier(crate.tier).name : "";
+    return {
+      coins: (reward.coins || 0) + (crate && !placed ? fallback : 0),
+      rubies: reward.rubies || 0,
+      crate: crate && placed ? { tier: crate.tier, name } : null,
+      fallback:
+        crate && !placed ? { tier: crate.tier, name, coins: fallback } : null,
+      passXp,
+    };
+  };
+  return { stages, paid };
 }
 
 /**
@@ -339,7 +410,8 @@ export async function addPassXp(db: Db, playerId: string, n: number) {
 }
 
 /** Everything the client draws for the daily systems, from one player document. */
-export function todayView(u: any, now = new Date()) {
+export function todayView(u: any, now = new Date(), crates = true) {
+  const shown = (r: Reward) => publicReward(crates ? r : inCoins(r));
   const date = dailyKey(now);
   const season = currentSeason(now.getTime());
   const streakToday = u.loginStreak?.date === date;
@@ -349,7 +421,7 @@ export function todayView(u: any, now = new Date()) {
     label: x.label,
     goal: x.goal,
     progress: Math.min(x.goal, m?.progress?.[x.event] || 0),
-    reward: publicReward(x.reward),
+    reward: shown(x.reward),
     passXp: x.passXp,
     claimed: (m?.claimed || []).includes(x.id),
   }));
@@ -361,12 +433,13 @@ export function todayView(u: any, now = new Date()) {
   return {
     date,
     resetsAt: new Date(Date.parse(date) + DAY_MS),
+    slots: { held: (u.crates || []).length, max: SLOTS },
     streak: {
       day: streakToday
         ? u.loginStreak.day
         : nextStreakDay(u.loginStreak, date)!,
       claimedToday: streakToday,
-      rewards: DAILY.streak.map(publicReward),
+      rewards: DAILY.streak.map(shown),
     },
     gift: {
       coins: DAILY.gift.coins,
@@ -379,13 +452,13 @@ export function todayView(u: any, now = new Date()) {
       rings: LUCKY.rings.map((radius, i) => ({
         radius,
         label: DAILY.lucky.prizes[i].label,
-        ...publicReward(DAILY.lucky.prizes[i].reward),
+        ...shown(DAILY.lucky.prizes[i].reward),
       })),
     },
     missions: {
       list,
       bonus: {
-        reward: publicReward(DAILY.missions.bonus.reward),
+        reward: shown(DAILY.missions.bonus.reward),
         passXp: DAILY.missions.bonus.passXp,
         ready: list.every((x) => x.claimed),
         claimed: !!m?.bonus,
@@ -402,8 +475,8 @@ export function todayView(u: any, now = new Date()) {
       rewards: DAILY.pass.free.map((free, i) => ({
         tier: i + 1,
         xp: (i + 1) * DAILY.pass.xpPerTier,
-        free: publicReward(free),
-        premium: publicReward(DAILY.pass.premium[i]),
+        free: shown(free),
+        premium: shown(DAILY.pass.premium[i]),
       })),
       claimed: {
         free: (pass?.free || []) as number[],
@@ -436,15 +509,15 @@ export function installDaily(
     limit: 60,
   });
   const empty = z.object({}).strict();
+  const payable = (req: any, r: Reward) => (showsCrates(req) ? r : inCoins(r));
   // Earlier builds read these fields on first render, even with no daily
   // actions available. Keep the retired controls disabled. They also draw
   // a fixed target, so only advertise a shot to clients that draw today's.
   const board = (req: any, u: any) => {
-    const today = todayView(u);
+    const today = todayView(u, undefined, showsCrates(req));
     if (req.get("X-CueMaster-Competition")) return today;
     return {
       ...today,
-      slots: { held: 0, max: 1 },
       spin: { free: 0, tokens: 0, ads: false, adSpinsLeft: 0, segments: [] },
       lucky: { ...today.lucky, free: 0, tokens: 0, ads: false, adShotsLeft: 0 },
     };
@@ -480,7 +553,7 @@ export function installDaily(
     const already = "Today's streak reward is already collected.";
     if (!day) return refuse(req, res, 409, already);
     const { stages, paid } = grant(
-      DAILY.streak[day - 1],
+      payable(req, DAILY.streak[day - 1]),
       DAILY.passXp.streakClaim,
     );
     // The stored date is a compare-and-swap key: two taps read the same streak, and only the
@@ -555,7 +628,8 @@ export function installDaily(
         .status(409)
         .json({ error: "A new target is ready. Reopen Daily Aim." });
     const prize = DAILY.lucky.prizes[landing.ring];
-    const { stages, paid } = grant(prize?.reward ?? {});
+    const reward = payable(req, prize?.reward ?? {});
+    const { stages, paid } = grant(reward);
     const updated = await users.findOneAndUpdate(
       {
         _id: req.player._id,
@@ -569,9 +643,7 @@ export function installDaily(
       target: dailyTarget(date),
       ring: landing.ring,
       landing: { x: landing.x, z: landing.z, pocketed: landing.pocketed },
-      prize: prize
-        ? { label: prize.label, ...publicReward(prize.reward) }
-        : null,
+      prize: prize ? { label: prize.label, ...publicReward(reward) } : null,
       granted: paid(updated),
     });
   });
@@ -622,7 +694,7 @@ export function installDaily(
     const date = dailyKey();
     const ids = pickMissions(req.player._id, date).map((m) => m.id);
     const { reward, passXp } = DAILY.missions.bonus;
-    const { stages, paid } = grant(reward, passXp);
+    const { stages, paid } = grant(payable(req, reward), passXp);
     const updated = await users.findOneAndUpdate(
       {
         _id: req.player._id,
@@ -651,7 +723,7 @@ export function installDaily(
       .strict()
       .parse(req.body);
     const season = currentSeason().id;
-    const { stages, paid } = grant(DAILY.pass[lane][tier - 1]);
+    const { stages, paid } = grant(payable(req, DAILY.pass[lane][tier - 1]));
     const updated = await users.findOneAndUpdate(
       {
         _id: req.player._id,

@@ -43,6 +43,16 @@ const C = {
   line: "#ffffff1c",
 };
 
+const TIER: Record<string, string> = {
+  practice: "#7f96a8",
+  club: "#24dbb3",
+  silver: "#9fb6c7",
+  gold: "#ffb82e",
+  champion: "#b98cff",
+  master: "#ff5f6d",
+};
+const tint = (tier?: string) => (tier && TIER[tier]) || C.dim;
+
 export type DailyProps = {
   /** Called with the updated player after every claim, so balances elsewhere move too. */
   onPlayer: (player: Player) => void;
@@ -122,8 +132,15 @@ function left(ms: number) {
 const plural = (n: number, one: string, many: string) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 type Part = { icon: Icon; color: string; text: string };
+/** A reward's parts, crate first. `short` drops the units the icon already says, for tight cells. */
 function parts(r: DailyReward, short = false) {
   const out: Part[] = [];
+  if (r.crate)
+    out.push({
+      icon: "package",
+      color: tint(r.crate.tier),
+      text: short ? r.crate.name.replace(/ crate$/i, "") : r.crate.name,
+    });
   if (r.coins)
     out.push({
       icon: "circle",
@@ -142,14 +159,19 @@ const rewardText = (r: DailyReward) =>
   parts(r)
     .map((p) => p.text)
     .join(" + ");
+/** What a claim paid, in one line. A crate that became coins says so and says how many. */
 function grantedText(g: Granted) {
-  return [
+  const paid = [
     g.coins ? `+${plural(g.coins, "coin", "coins")}` : "",
     g.rubies ? `+${plural(g.rubies, "ruby", "rubies")}` : "",
+    g.crate ? `+${g.crate.name}` : "",
     g.passXp ? `+${g.passXp} pass XP` : "",
   ]
     .filter(Boolean)
     .join(" · ");
+  return g.fallback
+    ? `${paid}. Slots full: the ${g.fallback.name} paid ${plural(g.fallback.coins, "coin", "coins")}.`
+    : paid;
 }
 
 function Button({
@@ -264,6 +286,35 @@ function Prize({
   );
 }
 
+/** With every crate slot full, say plainly what each crate reward pays instead. */
+function FullSlots({
+  today,
+  rewards,
+}: {
+  today: Today;
+  rewards: DailyReward[];
+}) {
+  if (today.slots.held < today.slots.max) return null;
+  const crates = new Map(
+    rewards.flatMap((r) => (r.crate ? [[r.crate.tier, r.crate] as const] : [])),
+  );
+  if (!crates.size) return null;
+  return (
+    <Text style={s.small}>
+      <Feather name="info" size={11} color="#90aabd" /> Slots full, crates pay
+      coins:{" "}
+      {[...crates.values()]
+        .map(
+          (c) =>
+            `${c.name.replace(/ crate$/i, "")} ${c.fallbackCoins.toLocaleString()}`,
+        )
+        .join(" · ")}
+      .
+    </Text>
+  );
+}
+
+/** A bar that grows to its value, so progress arrives instead of appearing. */
 function Bar({
   value,
   color,
@@ -392,6 +443,7 @@ export function StreakCalendar(props: DailyProps) {
           );
         })}
       </View>
+      <FullSlots today={today} rewards={rewards} />
       <Message error={error} note={note} />
     </View>
   );
@@ -584,6 +636,7 @@ export function LuckyShot(
             A fresh free shot in {left(Date.parse(today.resetsAt) - now)}.
           </Text>
         )}
+        <FullSlots today={today} rewards={rings} />
         <Message error={error} />
       </Enter>
     </View>
@@ -820,6 +873,10 @@ export function Missions(props: DailyProps) {
             onClaim={() => claim(`/me/missions/${m.id}/claim`, m.label)}
           />
         ))}
+        <FullSlots
+          today={today}
+          rewards={[...list.map((m) => m.reward), bonus.reward]}
+        />
         <Message error={error} note={note} />
       </View>
       <Enter index={3} style={[s.card, s.bonus]}>
@@ -885,7 +942,7 @@ function PassCell({
     <Pulse active={state === "ready"}>
       <Press
         accessibilityRole="button"
-        accessibilityLabel={rewardText(reward)}
+        accessibilityLabel={`${premium ? "Premium" : "Free"}: ${rewardText(reward)}${reward.crate ? `, or ${reward.crate.fallbackCoins} coins if your crate slots are full` : ""}, ${state}`}
         disabled={!onPress}
         onPress={onPress}
         style={[
@@ -992,7 +1049,11 @@ export function PassTrack({
                 p.tier >= last
                   ? "Every tier reached"
                   : `${into} / ${p.xpPerTier} XP to tier ${p.tier + 1}`
-              } · Season ends in ${left(Date.parse(p.endsAt) - now)}`}
+              } · Season ends in ${left(Date.parse(p.endsAt) - now)}${
+                today.slots.held >= today.slots.max
+                  ? " · Slots full: crate tiers pay coins"
+                  : ""
+              }`}
           </Text>
         </View>
         {p.premium ? (

@@ -50,6 +50,8 @@ export type LobbyProps = {
   /** Daily streak, Daily Aim, missions and pass, opened at one tab. */
   onHub: (tab: DailyTab) => void;
   onShop: () => void;
+  /** The crates page. */
+  onRewards: () => void;
   onMore: () => void;
 };
 function Badge({ icon, text }: { icon: Icon; text: string }) {

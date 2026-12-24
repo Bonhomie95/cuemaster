@@ -1161,6 +1161,7 @@ function Game({
           trophies: live.trophies,
           pot: live.pot,
           refunded: live.refunded,
+          crate: live.crate,
           balance: live.player?.coins,
         }
       : null;

@@ -9,6 +9,7 @@ import { Session, perform, type Action } from "../../mobile/src/game/session";
 import { localWinner } from "../../mobile/src/game/localMatch";
 import { cueById } from "../../mobile/src/game/cues";
 import { venues, venueLock, levelOf } from "./catalog";
+import { crateAwardStage, publicCrate } from "./rewards";
 import {
   ensureHouse,
   pickHouse,
@@ -646,8 +647,8 @@ export function installLive(
   }
 
   /**
-   * Record the result once, including XP and league progress. The winner takes both entries in
-   * the same write; a match nobody won gives each player theirs back.
+   * Record the result once, including XP and league progress. The winner takes both entries and
+   * seals a crate in the same write; a match nobody won gives each player theirs back.
    */
   async function end(
     m: Match,
@@ -672,6 +673,7 @@ export function installLive(
       entry = returned ? 0 : m.entry,
       pot = entry * 2,
       results: any[] = [null, null];
+    let crate: any = null;
     if (winner === null) {
       for (const seat of m.seats)
         results[m.seats.indexOf(seat)] = await users.findOneAndUpdate(
@@ -680,6 +682,7 @@ export function installLive(
           { returnDocument: "after" },
         );
     } else {
+      const award = crateAwardStage();
       const inc = (field: string, by: number) => ({
         $add: [{ $ifNull: [field, 0] }, by],
       });
@@ -714,6 +717,7 @@ export function installLive(
                     coins: inc("$coins", pot),
                     "stats.coinsWon": inc("$stats.coinsWon", pot),
                     piggy: piggyDeposit(true),
+                    ...award.fields,
                     ...form(true),
                     // A public win counts toward opening the next table; a friend's room does not.
                     ...(m.private
@@ -749,6 +753,10 @@ export function installLive(
         ],
         { returnDocument: "after" },
       );
+      // Null when the four slots were full or today's crates are spent.
+      crate = (results[winner]?.crates || []).find(
+        (c: any) => c.id === award.crate.id,
+      );
       m.seats.forEach((seat, i) => {
         if (!seat.house)
           deps.onResult?.(seat.profile.id, i === winner, {
@@ -779,6 +787,7 @@ export function installLive(
         trophies:
           winner === null ? 0 : winner === i ? TROPHIES.win : -TROPHIES.loss,
         xp: winner === null ? 0 : winner === i ? ONLINE_XP.win : ONLINE_XP.loss,
+        crate: crate && winner === i ? publicCrate(crate) : null,
         player: doc ? deps.publicUser(doc) : null,
         // The phones are still animating the final shot; the result card waits for it.
         revealMs: delayMs,

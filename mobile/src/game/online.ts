@@ -40,6 +40,7 @@ export type OnlineResult = {
   xp: number;
   pot: number;
   refunded: number;
+  crate: { name: string; tier: string } | null;
   player: Player | null;
   revealAt: number;
 };
@@ -171,6 +172,7 @@ class Online {
                 xp: 0,
                 pot: 0,
                 refunded: 0,
+                crate: null,
                 player: null,
               });
             }, 4000);
@@ -517,6 +519,7 @@ class Online {
           xp: m.xp,
           pot: m.pot || 0,
           refunded: m.refunded || 0,
+          crate: m.crate || null,
           player: m.player,
           revealAt: Date.now() + (m.revealMs || 0),
         };

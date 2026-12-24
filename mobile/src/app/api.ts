@@ -14,6 +14,7 @@ export type Player = {
   coins: number;
   rubies?: number;
   trophies?: number;
+  crates?: number;
   ownedCues?: string[];
   selectedCue?: string;
   completed: string[];
@@ -105,13 +106,19 @@ export type LeaderReplay = {
   name: string;
   shots: { angle: number; power: number; side: number; top: number }[];
 };
+/** A daily reward. A crate is named by type only; what it holds shows when it opens. */
 export type DailyReward = {
   coins: number;
   rubies: number;
+  /** `fallbackCoins` is paid instead when every crate slot is full. */
+  crate: { tier: string; name: string; fallbackCoins: number } | null;
 };
+/** What a claim actually paid. `fallback` is a crate that became coins because the slots were full. */
 export type Granted = {
   coins: number;
   rubies: number;
+  crate: { tier: string; name: string } | null;
+  fallback: { tier: string; name: string; coins: number } | null;
   passXp: number;
 };
 export type DailyMission = {
@@ -127,6 +134,7 @@ export type DailyMission = {
 export type Today = {
   date: string;
   resetsAt: string;
+  slots: { held: number; max: number };
   streak: { day: number; claimedToday: boolean; rewards: DailyReward[] };
   /** `readyAt` is null when the gift can be collected now. */
   gift: { coins: number; hours: number; readyAt: string | null };
@@ -196,6 +204,7 @@ export type ProviderConfig = {
     terms: string;
     support: string;
     deleteAccount: string;
+    odds?: string;
   };
 };
 const host =
@@ -288,7 +297,8 @@ export async function api<T = any>(
       method,
       headers: {
         "Content-Type": "application/json",
-        "X-CueMaster-Competition": "2",
+        // 3: this app draws crates (the first 1.0.3 builds sent 2 and are paid coins instead).
+        "X-CueMaster-Competition": "3",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

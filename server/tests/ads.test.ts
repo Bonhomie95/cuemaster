@@ -4,6 +4,8 @@ import { createSign, generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { signedPortion, clientRedeemAllowed } from "../src/ads";
 import { DAILY } from "../src/daily";
+import { DAILY_VIDEO_LIMIT } from "../src/rewards";
+import { winVerifiedRack } from "./playCpu";
 
 test("only AdMob's own signature over the exact query string is accepted", async () => {
   // A throwaway EC key stands in for Google's; the server fetches the key set by URL, so
@@ -76,6 +78,11 @@ test("a rewarded ticket cannot be redeemed twice or by another player", async ()
       }));
   };
   const call = await guest();
+  // A crate the player does not hold cannot produce a ticket.
+  const refused = await call("/ads/reward-ticket", "POST", {
+    crateId: "00000000-0000-4000-8000-000000000000",
+  });
+  assert.equal(refused.status, 409);
   const forged = await call(
     "/ads/reward-ticket/00000000-0000-4000-8000-000000000000/redeem",
     "POST",
@@ -111,7 +118,7 @@ test("concurrent signed redemptions cannot race past the daily video limit", asy
 
   const before = (await call("/me")).body.coins;
   const tickets = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 5; i++) {
     const t = await call("/ads/reward-ticket", "POST", { purpose: "coins" });
     assert.equal(t.status, 201);
     tickets.push(t.body.ticket);
@@ -124,6 +131,42 @@ test("concurrent signed redemptions cannot race past the daily video limit", asy
     after - before,
     DAILY.videoCoins.coins * DAILY.videoCoins.perDay,
   );
+
+  // Win a verified rack so a crate lands, then start its timer so speed-ups apply to it.
+  const crate = (await winVerifiedRack(call)).body.crate;
+  assert.ok(crate, "a verified win seals a crate");
+  assert.equal(
+    (await call(`/me/crates/${crate.id}/start`, "POST", {})).status,
+    200,
+  );
+
+  // Five tickets, all redeemed at once. A crate takes a video an hour only until it is ready, and
+  // the read-then-write this replaced let every concurrent redemption grant on top of the cap.
+  const hours = [];
+  for (let i = 0; i < 5; i++) {
+    const t = await call("/ads/reward-ticket", "POST", { crateId: crate.id });
+    assert.equal(t.status, 201);
+    hours.push(t.body.ticket);
+  }
+  await Promise.all(
+    hours.map((t) => call(`/ads/reward-ticket/${t}/redeem`, "POST", {})),
+  );
+  const list = await call("/me/crates");
+  const held = list.body.crates.find((c: any) => c.id === crate.id);
+  const granted = Math.min(5, held.hours);
+  assert.equal(held.hoursOff, granted, "no hour off past a ready crate");
+  assert.equal(
+    list.body.videosLeft,
+    DAILY_VIDEO_LIMIT - granted,
+    "the day counts only the videos that paid",
+  );
+  if (held.ready) {
+    assert.equal(held.videosLeft, 0);
+    const more = await call("/ads/reward-ticket", "POST", {
+      crateId: crate.id,
+    });
+    assert.equal(more.status, 409, "a ready crate refuses a new ticket");
+  }
   await call("/me", "DELETE", { confirm: "DELETE" });
 });
 

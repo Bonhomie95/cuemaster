@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { crateOdds } from "./rewards";
 
 /**
  * Public policy pages. Both stores require reachable URLs for privacy, terms, support and
@@ -64,12 +65,12 @@ const PRIVACY = () => `
 <li>A player identifier, your chosen name, avatar and country, your progress, coin balance, cue ownership, challenge results and match records. Names, avatars, countries and ranking statistics appear on leaderboards.</li>
 <li>If you connect Google or Apple, the provider's account identifier and the identity details you allow. We never receive your provider password. Apple refresh tokens are stored encrypted so your Apple authorization can be revoked when you delete your account.</li>
 <li>Player reports and block lists, for moderation.</li>
-<li>Your coin and ruby balances, and any purchase you make. A purchase is recorded by the transaction identifier the store gives us, and carries a one-way code derived from your account so that only your account can be credited with it; we never see your card or payment details.</li>
+<li>Your coin and ruby balances, the crates you hold and what they contained, and any purchase you make. A purchase is recorded by the transaction identifier the store gives us, and carries a one-way code derived from your account so that only your account can be credited with it; we never see your card or payment details.</li>
 <li>Your IP address, seen transiently by the service infrastructure and used for request rate limiting.</li>
 </ul>
 <h2>Adverts</h2>
-<p>Optional videos offer a fixed number of coins. The game may show ads between matches.</p>
-<p>Those videos are served by Google AdMob. We ask AdMob for <b>non-personalised adverts only</b>: we do not read your device's advertising identifier, we do not ask to track you across other apps and websites, and we do not build an advertising profile of you. Google receives the technical information it needs to deliver and count an advert, and confirms back to us that you finished watching so the hour can be applied. Google's own handling of that information is described at <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>.</p>
+<p>Optional videos take an hour off a reward crate or offer a fixed number of coins. The game may show ads between matches.</p>
+<p>Those videos are served by Google AdMob. We ask AdMob for <b>non-personalised adverts only</b>: we do not read your device's advertising identifier, we do not ask to track you across other apps and websites, and we do not build an advertising profile of you. Google receives the technical information it needs to deliver and count an advert, and confirms back to us that you finished watching so the reward can be applied. Google's own handling of that information is described at <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>.</p>
 <p>We do not sell personal information.</p>
 <h2>Why we use it</h2>
 <p>Authentication, saved progress, server-verified challenge rewards, leaderboards, account security and moderation. Hosting, database and authentication providers process only what those services require.</p>
@@ -90,12 +91,13 @@ const TERMS = () => `
 <h2>The game</h2>
 <p>CueMaster offers virtual pool, practice challenges, local pass-and-play, computer opponents whose difficulty adapts to your recent results, and online matches.</p>
 <h2>Online opponents</h2>
-<p>An online match pairs you with another player waiting at the same venue. When no player is available within a short wait, CueMaster may seat you against a computer-controlled player drawn from a roster of named player profiles, whose strength is set from your recent results. Such matches are played under the same rules, on the same server, and award the same XP and trophies as any other match. Coins and trophies remain virtual items with no cash value.</p>
+<p>An online match pairs you with another player waiting at the same venue. When no player is available within a short wait, CueMaster may seat you against a computer-controlled player drawn from a roster of named player profiles, whose strength is set from your recent results. Such matches are played under the same rules, on the same server, and award the same XP, trophies and crates as any other match. Coins and trophies remain virtual items with no cash value.</p>
 <h2>Your account</h2>
 <p>You must be 18 or older. Do not use another person's identity, exploit the software, manipulate challenge submissions, harass players or choose offensive names. Reports may lead to a name change or suspension after moderation.</p>
 <p>Guest progress depends on credentials held on your device. Connecting Google or Apple preserves access. Signing in to a previously registered account loads that account's progress; balances are not combined.</p>
 <h2>In-game items</h2>
-<p>Coins and rubies are virtual items. Coins pay match entries and unlock cues; rubies unlock cues. They have no value outside the game and cannot be transferred or exchanged for money. Optional purchases through Apple or Google deliver the items listed in the store.</p>
+<p>Coins and rubies are virtual items. Coins pay match entries and unlock cues; rubies unlock cues and open reward crates early. They have no value outside the game and cannot be transferred or exchanged for money. Optional purchases through Apple or Google deliver the items listed in the store.</p>
+<p>Winning an online match, a match with a friend or a match against the computer seals a reward crate; daily rewards, the free track of the season pass and weekly leagues can also give one. Crates are never sold. A crate holds a random amount of coins, and sometimes rubies, within a range that depends on its type. Our service fixes the contents when the crate is earned, never on your device. A crate opens after its timer; spending rubies or watching an optional advert only shortens the wait and never changes what is inside. The current odds are published at <a href="/legal/odds">Reward odds</a>.</p>
 <p>Challenge awards are validated by our service; interrupted, invalid or duplicate submissions may earn nothing.</p>
 <h2>Competitions</h2>
 <p>An online match or a match with a friend costs each player the coin entry shown for its city, and the winner receives both entries. If nobody wins because both players leave or the service stops, entries are returned. Matches against the computer, matches on one phone and tournaments are free to enter. Competition rewards are fixed in-game items based on verified performance. Apple and Google do not sponsor or administer competitions.</p>
@@ -132,6 +134,29 @@ const DELETE_PAGE = () => `
 <h2>What is kept, and for how long</h2>
 <p>Encrypted backups are rotated out within 30 days. Aggregate, non-identifying counts (for example the number of challenges completed across all players) are kept. Records we must retain by law are kept only for as long as the law requires.</p>`;
 
+/**
+ * The odds behind every random reward, from the same table the server rolls against, so the
+ * page can never drift from the game. Crates are earned, never sold, and their contents are
+ * fixed when earned; this page exists for the stores' age-rating questions and for players
+ * who want to know.
+ */
+const ODDS = () => {
+  const crates = crateOdds();
+  return `<p>Crates are the only random reward in CueMaster, and our server decides them. They are earned by winning a match, finishing high in a weekly league or collecting daily rewards; they cannot be bought. A crate's contents are fixed the moment it is earned, so opening it early with rubies or a video only saves time.</p>
+<h2>Which crate a win seals</h2><ul>${crates
+    .map(
+      (c) =>
+        `<li>${escape(c.name)}: ${c.chance}% · unlocks in ${c.hours} hour${c.hours === 1 ? "" : "s"}</li>`,
+    )
+    .join("")}</ul>
+<h2>What is inside each crate</h2><ul>${crates
+    .map(
+      (c) =>
+        `<li>${escape(c.name)}: ${c.coins.min.toLocaleString("en")}–${c.coins.max.toLocaleString("en")} coins, every value equally likely; plus a ${c.rubyChance}% chance of ${c.rubies.min === c.rubies.max ? c.rubies.min : `${c.rubies.min}–${c.rubies.max}`} ${c.rubies.max === 1 ? "ruby" : "rubies"}</li>`,
+    )
+    .join("")}</ul>`;
+};
+
 export function installLegal(app: Express) {
   const html = (res: any, body: string) =>
     res.type("html").set("Cache-Control", "public, max-age=300").send(body);
@@ -147,6 +172,7 @@ export function installLegal(app: Express) {
   app.get("/legal/delete-account", (_q, res) =>
     html(res, page("Delete your account", DELETE_PAGE())),
   );
+  app.get("/legal/odds", (_q, res) => html(res, page("Reward odds", ODDS())));
   app.get("/legal", (_q, res) => res.redirect(302, "/legal/privacy"));
   // AdMob reads app-ads.txt from the developer website on the store listings, which is this
   // host; the line is the account's publisher id (the same one bonhomieinc.dev publishes).

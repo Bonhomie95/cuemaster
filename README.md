@@ -62,12 +62,12 @@ debugging disabled when testing Expo GL.
 
 ## Available flows
 
-- **Online 1 vs 1** pairs players at the same venue over WebSockets. The server replays each stroke, owns the shot clock and issues XP and trophies. When the queue is quiet a house opponent can fill the seat.
+- **Online 1 vs 1** pairs players at the same venue over WebSockets. The server replays each stroke, owns the shot clock and settles the pot, a crate, XP and trophies in one write. When the queue is quiet a house opponent can fill the seat.
 - **Friend tables**: a five-letter room code, shared as a tappable `https://<api>/join/CODE` link that opens the app (`server/src/links.ts`).
 - **Invite codes**: both players get 500 coins and 10 rubies once the newcomer wins three refereed matches (computer matches the server replayed, or online racks won against the house; `server/src/invites.ts`).
-- **Daily rewards** include the seven-day login streak, four-hour gift, three daily missions, a completion bonus and the season pass.
+- **Daily rewards** include the seven-day login streak, four-hour gift, three daily missions, a completion bonus and the season pass. Days 5 and 7 of the streak, the missions bonus and some free pass tiers pay a crate, or its fixed coin value when all four slots are full. The paid pass track pays fixed coins and rubies only, so no crate is ever sold.
 - **Daily Aim** gives one free attempt per UTC day. The day determines the angle and distance. The server replays the shot, checks the target and credits the result once.
-- **Weekly leagues** group up to 50 players per division. Public wins determine rank and the first player to reach a tied score leads.
+- **Weekly leagues** group up to 50 players per division. Public wins determine rank and the first player to reach a tied score leads. Promotion earns that league's crate.
 - **Shop** (`mobile/src/app/Shop.tsx`): coin packs, ruby packs, a one-time starter pack, the season's premium pass, the piggy bank, and three free-coin videos a day.
 - **Piggy bank**: every finished online or computer match drops coins into a locked bank (100 a win, 40 a loss, up to 5,000) in the result's own write. The shop shows what it holds; `piggy.break`, a consumable credited through the same `/store/claim` verification, pays out whatever it holds at that moment and empties it. It is offered from 1,000 coins up.
 - **Home and menus**: picture cards for each way to play, daily rewards and the shop in side columns, everything else under More (profile, leaderboard by trophies or level, weekly leagues, invites, tournaments, practice, tables, cues, settings, How to play). New players pick a name and flag, and get a three-step coaching overlay on their first table.
@@ -76,7 +76,9 @@ debugging disabled when testing Expo GL.
 - Profile name, country, two original avatars, persistent account progress and account deletion.
 - **City ladder** spans 14 tables from Lagos to Monaco. Levels and verified wins at the previous venue unlock them. Online and friends’ matches cost the city’s stake and the winner takes both; computer, pass-and-play and tournament play is free.
 - Six practice challenges, verified first-clear XP/coins, repeatable free practice, daily gifts.
-- Coins and rubies permanently unlock cues. Optional purchases use store-verified receipts. Rewarded videos grant a fixed coin amount.
+- **Reward crates** (`server/src/rewards.ts`, `mobile/src/app/Rewards.tsx`): a win seals one of six crate tiers. There are four slots, twelve crates a day and one unlock at a time. A crate opens when its timer ends, a rewarded video takes one hour off a started crate (twenty a day), or rubies open it at once at one ruby per started hour. The premium pass halves the timers. Contents are fixed when the crate is earned, so a speed-up only buys time. The odds are published at `/legal/odds`.
+- **Which apps see crates**: the app sends `X-CueMaster-Competition: 3`. The first 1.0.3 builds (Play 18 to 22, iPhone 24 to 29) send 2 and have no crate screens, so `showsCrates` gives them the fixed coin value instead; crates they win from matches wait in their slots. Apps from 1.0.2 and earlier send no header and still have crate screens.
+- Coins and rubies permanently unlock cues. Optional purchases use store-verified receipts. A rewarded video takes an hour off a crate or grants a fixed coin amount; AdMob's signed server callback grants it, never the device.
 - **Free tournaments** use verified drill scores. Administrators publish the dates, capacity, rules and fixed coin and ruby awards for each place. When the window ends, submissions stop. Closing the event in the console credits each eligible finisher once.
 - Native Google sign-in and iOS Apple sign-in, with server-side identity-token verification. A button appears only once the server has that provider configured; on iPhone, Google also needs its client id in the build and Sign in with Apple beside it (guideline 4.8). Until then the game is guest-only.
 

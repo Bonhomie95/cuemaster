@@ -12,17 +12,20 @@ import { LinearGradient } from "expo-linear-gradient";
 import { api, flag } from "./api";
 import { Press, Enter, Pulse, CountUp } from "./motion";
 
+type Crate = { tier: string; name: string };
+/** `GET /me/league`. The server settles last week (tier move, crate) before it answers. */
 type LeagueView = {
   week: { id: number; startsAt: string; endsAt: string };
   tier: number;
   name: string;
   size: number;
-  leagues: { name: string }[];
+  leagues: { name: string; crate: Crate }[];
   league: null | {
     tier: number;
     name: string;
     number: number;
     count: number;
+    crate: Crate;
     promote: number;
     relegate: number;
     standings: {
@@ -41,6 +44,10 @@ type LeagueView = {
     result: "promoted" | "relegated" | "stayed";
     name: string;
     next: string;
+    granted?: {
+      crate: Crate | null;
+      fallback: (Crate & { coins: number }) | null;
+    };
   };
 };
 const TIER = ["#d59a63", "#cfd8dc", "#ffd05b", "#7fd0ff", "#b98cff"];
@@ -57,17 +64,23 @@ function ends(ms: number) {
 /** What last week did, in one sentence. */
 function lastText(l: NonNullable<LeagueView["last"]>) {
   const place = `${ordinal(l.rank)} of ${l.size} in ${l.name}`;
+  const prize = l.granted?.crate
+    ? ` +${l.granted.crate.name}.`
+    : l.granted?.fallback
+      ? ` Slots full: the ${l.granted.fallback.name} paid ${l.granted.fallback.coins.toLocaleString()} coins.`
+      : "";
   if (l.result === "promoted")
     return l.tier > l.from
-      ? `${place}: promoted to ${l.next}!`
-      : `${place}, the top of the top league.`;
+      ? `${place}: promoted to ${l.next}!${prize}`
+      : `${place}, the top of the top league.${prize}`;
   if (l.result === "relegated") return `${place}: down to ${l.next}.`;
   return `${place}: you stay in ${l.next}.`;
 }
 
 /**
  * Weekly leagues: everyone who played online this week, in leagues of up to 50 with similar
- * trophies, ranked by public match wins.
+ * trophies, ranked by public match wins. The top of each moves up a tier and wins a crate on
+ * Monday, the bottom moves down. Nothing is decided here; the server ranks and settles.
  */
 export default function Leagues({ onPlay }: { onPlay: () => void }) {
   const [data, setData] = useState<LeagueView | null>(null);

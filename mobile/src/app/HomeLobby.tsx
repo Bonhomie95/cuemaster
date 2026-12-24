@@ -51,7 +51,7 @@ export default function HomeLobby(p: LobbyProps) {
     return () => {
       alive = false;
     };
-  }, [p.player.coins, p.player.rubies, day]);
+  }, [p.player.coins, p.player.rubies, p.player.crates, day]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -284,8 +284,25 @@ export default function HomeLobby(p: LobbyProps) {
           </Enter>
         ))}
       </ScrollView>
-      <View style={s.column}>
+      {/* Four buttons here: they close up on a short phone. */}
+      <View
+        style={[
+          s.column,
+          { gap: Math.max(2, Math.min(14, (size.height - 246) / 3)) },
+        ]}
+      >
         <Side image={icons.gift} label="Shop" a11y="Shop" onPress={p.onShop} />
+        <Side
+          image={icons.crate.club}
+          label={
+            p.player.crates
+              ? `${p.player.crates} crate${p.player.crates === 1 ? "" : "s"}`
+              : "Crates"
+          }
+          a11y="Crates"
+          badge={!!p.player.crates}
+          onPress={p.onRewards}
+        />
         <Side
           icon="target"
           label="Daily Aim"

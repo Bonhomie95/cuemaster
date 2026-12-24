@@ -36,6 +36,16 @@ const SECTIONS: {
     ],
   },
   {
+    title: "Crates",
+    icon: "package",
+    accent: "#ffb82e",
+    lines: [
+      "A win seals a crate. One unlocks at a time.",
+      "A video takes an hour off. One ruby an hour opens it now.",
+      "Crates are earned, never sold. The odds are published under Settings.",
+    ],
+  },
+  {
     title: "City ladder",
     icon: "gift",
     accent: "#ff5f6d",
@@ -43,7 +53,7 @@ const SECTIONS: {
       "Win matches to open the next city.",
       "Online and friends’ tables cost coins to enter. The winner takes both entries.",
       "Playing the computer or passing the phone is free.",
-      "Coins and rubies unlock cues permanently.",
+      "Coins and rubies unlock cues permanently. Rubies open crates early.",
     ],
   },
   {
@@ -62,7 +72,7 @@ const SECTIONS: {
     accent: "#b98cff",
     lines: [
       "In Vs Computer the game itself is your opponent, marked HOUSE.",
-      "Weekly leagues rank public wins.",
+      "Weekly leagues rank public wins. The top of each league wins a crate.",
     ],
   },
 ];

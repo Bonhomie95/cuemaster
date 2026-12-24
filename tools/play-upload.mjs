@@ -257,7 +257,7 @@ if (!args.includes("--products-only")) {
       releaseNotes: [
         {
           language: LANG,
-          text: "Breaks now run smoothly with every ball moving. Online and friends' matches have a coin entry and the winner collects both. A ring round your picture fills up to the next level, and opening a new city gets its own celebration.",
+          text: "Reward crates are back: win one, start its timer, then watch a video to take an hour off or use rubies to open it now. Breaks now run smoothly with every ball moving. Online and friends' matches have a coin entry and the winner collects both. A ring round your picture fills up to the next level, and opening a new city gets its own celebration. The game now stays in landscape on tablets.",
         },
       ],
     };

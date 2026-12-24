@@ -351,6 +351,132 @@ export function Pulse({
   );
 }
 
+/**
+ * The crate opening. It braces, shakes loose, then bursts: a short rattle building in
+ * amplitude, a flash of light, and the lid gone. The reward is revealed on completion, so the
+ * numbers never appear before the box opens.
+ */
+export function CrateBurst({
+  playing,
+  onDone,
+  children,
+}: {
+  playing: boolean;
+  onDone: () => void;
+  children: React.ReactNode;
+}) {
+  const shake = useRef(new Animated.Value(0)).current;
+  const lift = useRef(new Animated.Value(0)).current;
+  const flash = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!playing) {
+      shake.setValue(0);
+      lift.setValue(0);
+      flash.setValue(0);
+      return;
+    }
+    const rattle = (to: number, duration: number) =>
+      Animated.timing(shake, {
+        toValue: to,
+        duration,
+        easing: Easing.inOut(Easing.quad),
+        useNativeDriver: true,
+      });
+    const animation = Animated.sequence([
+      Animated.timing(lift, {
+        toValue: 0.35,
+        duration: 180,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      rattle(-1, 70),
+      rattle(1, 70),
+      rattle(-1, 60),
+      rattle(1, 60),
+      rattle(-1, 50),
+      rattle(1, 50),
+      rattle(0, 40),
+      Animated.parallel([
+        Animated.timing(lift, {
+          toValue: 1,
+          duration: 380,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.timing(flash, {
+            toValue: 1,
+            duration: 140,
+            useNativeDriver: true,
+          }),
+          Animated.timing(flash, {
+            toValue: 0,
+            duration: 420,
+            useNativeDriver: true,
+          }),
+        ]),
+      ]),
+    ]);
+    animation.start(({ finished }) => finished && onDone());
+    return () => animation.stop();
+    // onDone is called once per play; re-running on identity changes would double-fire it.
+  }, [playing]);
+  return (
+    <View style={{ alignItems: "center", justifyContent: "center" }}>
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          width: 190,
+          height: 190,
+          borderRadius: 95,
+          backgroundColor: "#ffe9b5",
+          opacity: flash.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, 0.85],
+          }),
+          transform: [
+            {
+              scale: flash.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.4, 1.9],
+              }),
+            },
+          ],
+        }}
+      />
+      <Animated.View
+        style={{
+          transform: [
+            {
+              translateX: shake.interpolate({
+                inputRange: [-1, 1],
+                outputRange: [-9, 9],
+              }),
+            },
+            {
+              rotate: shake.interpolate({
+                inputRange: [-1, 1],
+                outputRange: ["-7deg", "7deg"],
+              }),
+            },
+            {
+              // Bursts a little larger, then settles back to its own size inside the box.
+              scale: lift.interpolate({
+                inputRange: [0, 0.35, 0.7, 1],
+                outputRange: [1, 0.92, 1.18, 1],
+                extrapolate: "clamp",
+              }),
+            },
+          ],
+        }}
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
 /** Cross-fades whatever is rendered for `token`, so pages change instead of cutting. */
 export function PageFade({
   token,

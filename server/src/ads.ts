@@ -3,6 +3,7 @@ import type { Express, RequestHandler } from "express";
 import type { Db } from "mongodb";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
+import { DAILY_VIDEO_LIMIT, readyAt } from "./rewards";
 import { DAILY } from "./daily";
 
 /**
@@ -83,23 +84,48 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
         return res
           .status(409)
           .json({ error: "Video rewards are not available yet." });
+      // A ticket pays for one thing: an hour off a started crate, or a handful of coins.
       const input = z
-        .object({ purpose: z.literal("coins") })
-        .strict()
+        .union([
+          z.object({ crateId: z.string().uuid() }).strict(),
+          z.object({ purpose: z.literal("coins") }).strict(),
+        ])
         .parse(req.body);
       // Refuse before the advert rather than after it: a capped day would pay nothing.
       // `redeem()` enforces the same caps again inside its own write.
       const day = new Date().toISOString().slice(0, 10);
-      const used =
-        req.player.coinAdDay === day ? req.player.coinAdCount || 0 : 0;
-      if (used >= DAILY.videoCoins.perDay)
-        return res.status(409).json({
-          error: "Today's free-coin videos are used. More tomorrow.",
-        });
+      if ("purpose" in input) {
+        const used =
+          req.player.coinAdDay === day ? req.player.coinAdCount || 0 : 0;
+        if (used >= DAILY.videoCoins.perDay)
+          return res.status(409).json({
+            error: "Today's free-coin videos are used. More tomorrow.",
+          });
+      } else {
+        const crate = (req.player.crates || []).find(
+          (c: any) => c.id === input.crateId,
+        );
+        if (!crate?.unlockAt)
+          return res
+            .status(409)
+            .json({ error: "Start the crate before speeding it up." });
+        if (readyAt(crate)!.getTime() <= Date.now())
+          return res
+            .status(409)
+            .json({ error: "This crate is ready to open." });
+        const used =
+          req.player.videoDay === day ? req.player.videoCount || 0 : 0;
+        if (used >= DAILY_VIDEO_LIMIT)
+          return res.status(409).json({
+            error: "Today's crate videos are used. More tomorrow.",
+          });
+      }
       const ticket = {
         _id: randomUUID(),
         playerId: req.player._id,
-        purpose: input.purpose,
+        ...("purpose" in input
+          ? { purpose: input.purpose }
+          : { purpose: "crate", crateId: input.crateId }),
         redeemed: false,
         createdAt: new Date(),
         expiresAt: new Date(Date.now() + 15 * 60000),
@@ -132,7 +158,14 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
     },
   );
 
-  // Each ticket grants a fixed amount, once and within the daily cap.
+  /**
+   * Redeem one ticket: a fixed handful of coins, or one hour off its crate.
+   *
+   * The ticket burn is the idempotency key: one signed callback, one grant. The daily cap is
+   * then applied inside a single pipeline update, because two callbacks arriving together used
+   * to read the same `videoCount` and both write `used + 1`, which let a player race past the
+   * cap. `$map` rewrites the matching crate in place; a pipeline update has no positional `$`.
+   */
   async function redeem(ticketId: string) {
     const ticket = await tickets.findOneAndUpdate(
       { _id: ticketId, redeemed: false, expiresAt: { $gt: new Date() } },
@@ -171,7 +204,93 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
         DAILY.videoCoins.perDay
       );
     }
-    return false;
+    const now = new Date();
+    const held = { $ifNull: ["$crates", []] };
+    const used = {
+      $cond: [{ $eq: ["$videoDay", day] }, { $ifNull: ["$videoCount", 0] }, 0],
+    };
+    const grant = {
+      $and: [
+        { $lt: [used, DAILY_VIDEO_LIMIT] },
+        {
+          // Only a crate still running its timer can take another hour off.
+          $in: [
+            ticket.crateId,
+            {
+              $map: {
+                input: {
+                  $filter: {
+                    input: held,
+                    as: "c",
+                    cond: {
+                      $gt: [
+                        {
+                          $subtract: [
+                            "$$c.unlockAt",
+                            {
+                              $multiply: [
+                                { $ifNull: ["$$c.hoursOff", 0] },
+                                3600000,
+                              ],
+                            },
+                          ],
+                        },
+                        now,
+                      ],
+                    },
+                  },
+                },
+                as: "c",
+                in: "$$c.id",
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const before = await users.findOneAndUpdate({ _id: ticket.playerId }, [
+      {
+        $set: {
+          crates: {
+            $map: {
+              input: held,
+              as: "c",
+              in: {
+                $cond: [
+                  {
+                    $and: [grant, { $eq: ["$$c.id", ticket.crateId] }],
+                  },
+                  {
+                    $mergeObjects: [
+                      "$$c",
+                      {
+                        hoursOff: {
+                          $add: [{ $ifNull: ["$$c.hoursOff", 0] }, 1],
+                        },
+                      },
+                    ],
+                  },
+                  "$$c",
+                ],
+              },
+            },
+          },
+          videoDay: day,
+          videoCount: { $cond: [grant, { $add: [used, 1] }, used] },
+        },
+      },
+    ]);
+    if (!before) return false;
+    const usedBefore = before.videoDay === day ? before.videoCount || 0 : 0;
+    return (
+      usedBefore < DAILY_VIDEO_LIMIT &&
+      (before.crates || []).some(
+        (c: any) =>
+          c.id === ticket.crateId &&
+          !!c.unlockAt &&
+          readyAt(c)!.getTime() > now.getTime(),
+      )
+    );
   }
 
   /** Development only: the app redeems the ticket it was issued, because no callback can arrive. */

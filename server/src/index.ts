@@ -1,5 +1,6 @@
 import { assertProductionConfig, listenHost } from "./config";
 import { installLegal, legalConfigured } from "./legal";
+import { installRewards, crateAwardStage, publicCrate } from "./rewards";
 import { installDaily, track, addPassXp, DAILY } from "./daily";
 import { installStore, billingConfigured, piggyDeposit } from "./store";
 import { installLeagues, recordLeague } from "./leagues";
@@ -190,6 +191,7 @@ const publicUser = (u: any) => ({
   // Anyone who has bought something never sees an interstitial.
   paying: (u.purchaseKeys || []).length > 0,
   trophies: u.trophies || 0,
+  crates: (u.crates || []).length,
   ownedCues: u.ownedCues || ["club"],
   selectedCue: u.selectedCue || "club",
   completed: u.completed || [],
@@ -283,6 +285,7 @@ app.get("/config", (_req, res) =>
       terms: publicUrl("/legal/terms"),
       support: publicUrl("/legal/support"),
       deleteAccount: publicUrl("/legal/delete-account"),
+      odds: publicUrl("/legal/odds"),
     },
   }),
 );
@@ -490,6 +493,10 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
     }
     if (!verified) won = false;
   }
+  // A win the referee confirmed seals a reward crate. Crates mint nothing on their own: one crate
+  // unlocks at a time, so the coin rate is bounded by the clock rather than by how many wins a
+  // device claims.
+  const award = verified ? crateAwardStage() : null;
   const streak = {
     $cond: [
       {
@@ -552,8 +559,9 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
                 },
               }
             : {}),
-          ...(verified
+          ...(award
             ? {
+                ...award.fields,
                 xp: { $add: [{ $ifNull: ["$xp", 0] }, CPU_WIN_XP] },
                 // Only a refereed win counts toward an invite bonus: a quit or a thrown rack
                 // (an early 8) takes a throwaway guest a minute.
@@ -591,9 +599,11 @@ app.post("/local-matches/:id/finish", required, async (req: any, res) => {
     (!invited && updated) || (await users.findOne({ _id: req.player._id }));
   if (u.localMatch?.id !== req.params.id)
     return res.status(404).json({ error: "Match not found." });
+  const earned = (u.crates || []).find((c: any) => c.id === award?.crate.id);
   res.json({
     player: publicUser(u),
     match: u.localMatch,
+    crate: earned ? publicCrate(earned) : null,
     verified,
     xp: updated && verified ? CPU_WIN_XP : 0,
   });
@@ -1166,6 +1176,7 @@ app.post(
     });
   },
 );
+installRewards(app, db, required, publicUser);
 installInvites(app, db, required, publicUser);
 installDaily(app, db, required, publicUser, replayLucky);
 installLeagues(app, db, required);

@@ -131,6 +131,9 @@ test("both players pay in, the winner takes both entries, and a rematch charges 
   assert.equal(lost.pot, 0);
   assert.equal(won.pot, 500);
   assert.equal(won.player.coins, 1250);
+  assert.ok(won.crate.name, "an online win seals a crate");
+  assert.equal(won.player.crates, 1);
+  assert.equal(lost.crate, null);
   assert.equal((await me(ta)).coins, 750);
   assert.equal((await me(tb)).coins, 1250);
   assert.equal((await me(tb)).stats.coinsWon, 500);

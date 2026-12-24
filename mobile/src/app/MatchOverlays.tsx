@@ -240,9 +240,10 @@ export type ResultView = {
   pot?: number;
   refunded?: number;
   balance?: number;
+  crate?: { name: string; tier: string } | null;
 };
 /**
- * The end of a rack: what was won, in the order it matters (coins, then progress), and the
+ * The end of a rack: what was won, in the order it matters (coins, crate, progress), and the
  * one obvious next step. A win gets confetti and a success haptic; a loss gets a quiet card.
  */
 export function ResultCard({
@@ -335,6 +336,7 @@ export function ResultCard({
     );
   };
   const accent = result.won ? "#ffd05b" : result.draw ? "#9fc0d6" : "#7f96a8";
+  // The prizes are dealt one by one once the card has landed; the crate drops in.
   const rewards: { key: string; drop?: boolean; node: React.ReactNode }[] = [];
   const gained = result.pot || result.refunded || 0;
   if (result.pot)
@@ -362,6 +364,29 @@ export function ResultCard({
             </Text>
           }
           label="REFUNDED"
+        />
+      ),
+    });
+  if (result.crate)
+    rewards.push({
+      key: "crate",
+      drop: true,
+      node: (
+        <Reward
+          icon={
+            <Pulse>
+              <Image
+                source={icons.crate[result.crate.tier]}
+                style={s.rewardImage}
+              />
+            </Pulse>
+          }
+          value={
+            <Text style={[s.rewardValue, { fontSize: 14 }]}>
+              {result.crate.name}
+            </Text>
+          }
+          label="SEALED"
         />
       ),
     });
