@@ -21,10 +21,13 @@ import {
   Granted,
   LuckyResult,
   Player,
+  SpinResult,
   Today,
+  WheelSegment,
 } from "./api";
 import { H, W, LUCKY } from "../physics/engine";
 import { luckyColors } from "../render/textures";
+import { showRewardedVideo, untilGranted, useVideo } from "./ads";
 import { celebrate, tap, warn } from "./feedback";
 import { giftReminder, streakReminder } from "./notify";
 import { Press, Enter, CountUp, Pulse, PageFade } from "./motion";
@@ -511,6 +514,437 @@ export function FreeGift(props: DailyProps) {
         </Text>
       </View>
     </Press>
+  );
+}
+
+const face = (seg: WheelSegment, i: number) =>
+  seg.jackpot
+    ? "#f2c14e"
+    : seg.crate
+      ? "#0f5547"
+      : seg.rubies
+        ? "#5e1a28"
+        : i % 4 === 0
+          ? "#0d2c45"
+          : "#13405f";
+const ink = (seg: WheelSegment) =>
+  seg.jackpot ? C.ink : seg.crate ? C.teal : seg.rubies ? "#ffd7db" : C.gold;
+const glyph = (seg: WheelSegment): Icon =>
+  seg.jackpot
+    ? "star"
+    : seg.crate
+      ? "package"
+      : seg.rubies
+        ? "hexagon"
+        : "circle";
+const faceText = (seg: WheelSegment) =>
+  seg.crate
+    ? seg.crate.name.replace(/ crate$/i, "")
+    : seg.rubies
+      ? `${seg.rubies}`
+      : seg.coins.toLocaleString();
+
+/**
+ * The wheel, drawn with plain views: each segment is a border-trick triangle with its apex at
+ * the centre, rotated into place inside a round mask that trims the corners into an arc.
+ */
+function Wheel({
+  size,
+  segments,
+  turn,
+  glow,
+  canSpin,
+  onSpin,
+}: {
+  size: number;
+  segments: WheelSegment[];
+  turn: Animated.Value;
+  glow: Animated.Value;
+  canSpin: boolean;
+  onSpin: () => void;
+}) {
+  const r = size / 2,
+    seg = 360 / segments.length,
+    // Half the base of a triangle as tall as the radius whose apex angle is one segment.
+    half = r * Math.tan(((seg / 2) * Math.PI) / 180),
+    rim = Math.max(8, Math.round(size * 0.045)),
+    ring = size + rim * 2,
+    hub = Math.round(size * 0.22),
+    font = Math.max(11, Math.round(size * 0.058)),
+    bulb = Math.max(4, Math.round(rim * 0.45));
+  const rotate = turn.interpolate({
+    inputRange: [0, 360],
+    outputRange: ["0deg", "360deg"],
+  });
+  return (
+    <View style={{ width: ring, height: ring + 12 }}>
+      <View
+        style={[
+          s.wheelShadow,
+          { marginTop: 12, width: ring, height: ring, borderRadius: ring / 2 },
+        ]}
+      >
+        <View
+          style={{
+            width: ring,
+            height: ring,
+            borderRadius: ring / 2,
+            overflow: "hidden",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <LinearGradient
+            pointerEvents="none"
+            colors={["#ffe3a8", "#c8913f", "#7a5420"]}
+            style={StyleSheet.absoluteFill}
+          />
+          {Array.from({ length: 16 }, (_, k) => (
+            <View
+              key={k}
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                { transform: [{ rotate: `${k * 22.5}deg` }] },
+              ]}
+            >
+              <Animated.View
+                style={{
+                  position: "absolute",
+                  top: (rim - bulb) / 2,
+                  left: ring / 2 - bulb / 2,
+                  width: bulb,
+                  height: bulb,
+                  borderRadius: bulb / 2,
+                  backgroundColor: "#fff6d8",
+                  opacity: glow.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: k % 2 ? [0.35, 1] : [1, 0.35],
+                  }),
+                }}
+              />
+            </View>
+          ))}
+          <Animated.View
+            style={{
+              width: size,
+              height: size,
+              borderRadius: r,
+              overflow: "hidden",
+              backgroundColor: "#061523",
+              transform: [{ rotate }],
+            }}
+          >
+            {segments.map((sg, i) => (
+              <View
+                key={i}
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  { transform: [{ rotate: `${i * seg}deg` }] },
+                ]}
+              >
+                <View
+                  style={{
+                    position: "absolute",
+                    left: r - half,
+                    top: 0,
+                    width: 0,
+                    height: 0,
+                    borderLeftWidth: half,
+                    borderRightWidth: half,
+                    borderTopWidth: r,
+                    borderLeftColor: "transparent",
+                    borderRightColor: "transparent",
+                    borderTopColor: face(sg, i),
+                  }}
+                />
+                <View
+                  style={{
+                    position: "absolute",
+                    top: size * 0.07,
+                    left: r - size * 0.16,
+                    width: size * 0.32,
+                    alignItems: "center",
+                    gap: 2,
+                  }}
+                >
+                  <Feather name={glyph(sg)} size={font + 2} color={ink(sg)} />
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: ink(sg),
+                      fontSize: font,
+                      fontWeight: "900",
+                    }}
+                  >
+                    {faceText(sg)}
+                  </Text>
+                </View>
+              </View>
+            ))}
+            {segments.map((_, i) => (
+              <View
+                key={`edge-${i}`}
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  { transform: [{ rotate: `${i * seg + seg / 2}deg` }] },
+                ]}
+              >
+                <View
+                  style={{
+                    position: "absolute",
+                    left: r - 0.75,
+                    top: 0,
+                    width: 1.5,
+                    height: r,
+                    backgroundColor: "#ffe3a840",
+                  }}
+                />
+              </View>
+            ))}
+          </Animated.View>
+          <Press
+            accessibilityRole="button"
+            accessibilityLabel="Spin the wheel"
+            accessibilityState={{ disabled: !canSpin }}
+            disabled={!canSpin}
+            onPress={onSpin}
+            outer={{
+              position: "absolute",
+              left: (ring - hub) / 2,
+              top: (ring - hub) / 2,
+            }}
+            style={[
+              s.wheelHub,
+              { width: hub, height: hub, borderRadius: hub / 2 },
+            ]}
+          >
+            <LinearGradient
+              pointerEvents="none"
+              colors={["#ffe9b5", "#eac183", "#a8742f"]}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text style={[s.hubText, { fontSize: Math.max(10, hub * 0.2) }]}>
+              SPIN
+            </Text>
+          </Press>
+        </View>
+      </View>
+      <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          top: 0,
+          left: ring / 2 - 14,
+          width: 28,
+          alignItems: "center",
+        }}
+      >
+        <View style={s.pin} />
+        <View style={s.pointer} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The daily wheel. The server rolls the prize first; the wheel then turns several times and
+ * lands inside the segment it chose, and only then does the new balance show.
+ */
+export function SpinWheel(props: DailyProps) {
+  const { today, busy, error, setError, run, apply, reload } = useBoard(props);
+  const stage = useStage();
+  const size = Math.round(Math.max(170, Math.min(270, stage.height - 172)));
+  const now = useNow(30000);
+  const turn = useRef(new Animated.Value(0)).current;
+  const glow = useRef(new Animated.Value(0)).current;
+  const angle = useRef(0);
+  const [spinning, setSpinning] = useState(false);
+  const [won, setWon] = useState<SpinResult | null>(null);
+  const seg = 360 / (today?.spin.segments.length || 8);
+
+  // A tick each time a segment edge passes the pointer. Throttled, so the fast opening turns
+  // read as a buzz rather than a queue of haptics.
+  useEffect(() => {
+    let notch: number | null = null,
+      at = 0;
+    const id = turn.addListener(({ value }) => {
+      const n = Math.floor((value + seg / 2) / seg);
+      if (notch === null) notch = n;
+      if (n === notch) return;
+      notch = n;
+      const t = Date.now();
+      if (t - at > 55) {
+        at = t;
+        tap();
+      }
+    });
+    return () => turn.removeListener(id);
+  }, [turn, seg]);
+
+  // The rim lights chase while the wheel turns.
+  useEffect(() => {
+    if (!spinning) {
+      glow.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glow, {
+          toValue: 1,
+          duration: 140,
+          useNativeDriver: true,
+        }),
+        Animated.timing(glow, {
+          toValue: 0,
+          duration: 140,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [spinning, glow]);
+  // The video button shows only once a video is loaded; hooks first, before the loading return.
+  const video = useVideo(
+    today?.spin.ads && today.spin.adSpinsLeft ? { purpose: "spin" } : null,
+  );
+
+  if (!today) return <Loading error={error} />;
+  const { free, tokens, segments } = today.spin;
+  const spins = free + tokens;
+  const canSpin = spins > 0 && !spinning && !busy;
+
+  function spin() {
+    if (!canSpin) return;
+    setWon(null);
+    setError("");
+    setSpinning(true);
+    api<SpinResult>("/me/spin", "POST", {}).then(
+      (r) => {
+        // Several whole turns, then into the server's segment: off-centre, never on an edge.
+        const rest = angle.current % 360;
+        const target =
+          angle.current -
+          rest +
+          360 * 6 +
+          ((360 - r.index * seg) % 360) +
+          (Math.random() - 0.5) * seg * 0.6;
+        angle.current = target;
+        Animated.timing(turn, {
+          toValue: target,
+          duration: 4200,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }).start(() => {
+          // Paid on the server already; the balance moves when the wheel stops, not before.
+          apply(r);
+          setWon(r);
+          setSpinning(false);
+          celebrate();
+        });
+      },
+      (e) => {
+        setSpinning(false);
+        warn();
+        setError((e as Error).message);
+        reload().catch(() => {});
+      },
+    );
+  }
+  const watch = () =>
+    run(async () => {
+      setWon(null);
+      if ((await showRewardedVideo({ purpose: "spin" })) !== "granted") return;
+      await untilGranted(async () => (await reload()).spin.tokens > tokens);
+    });
+
+  return (
+    <View style={s.split}>
+      <Enter>
+        <Wheel
+          size={size}
+          segments={segments}
+          turn={turn}
+          glow={glow}
+          canSpin={canSpin}
+          onSpin={spin}
+        />
+      </Enter>
+      <Enter index={1} style={[s.card, s.grow, { justifyContent: "center" }]}>
+        <Text style={s.eyebrow}>DAILY SPIN</Text>
+        {/* Kept in place but unseen while the wheel turns: the disabled button says enough. */}
+        <Text style={[s.heading, spinning && { opacity: 0 }]}>
+          {free
+            ? "Your free spin is ready"
+            : tokens
+              ? `${tokens} earned spin${tokens === 1 ? "" : "s"} ready`
+              : "No spins left today"}
+        </Text>
+        {!spins && (
+          <Text style={s.copy}>
+            Next free spin in {left(Date.parse(today.resetsAt) - now)}.
+          </Text>
+        )}
+        <View style={s.actions}>
+          <Pulse active={canSpin}>
+            <Button
+              primary
+              icon="refresh-cw"
+              label={spins > 1 ? `Spin · ${spins}` : "Spin"}
+              disabled={!canSpin}
+              onPress={spin}
+            />
+          </Pulse>
+          {video && (
+            <Button
+              icon="play-circle"
+              label="Watch · free spin"
+              disabled={busy || spinning}
+              onPress={watch}
+            />
+          )}
+        </View>
+        {won && !spinning && (
+          <Enter
+            style={[s.result, won.prize.jackpot && { borderColor: C.gold }]}
+          >
+            <View
+              style={[
+                s.chip,
+                {
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  backgroundColor: `${ink(won.prize)}22`,
+                  borderColor: `${ink(won.prize)}66`,
+                },
+              ]}
+            >
+              <Feather
+                name={glyph(won.prize)}
+                size={20}
+                color={won.prize.jackpot ? C.gold : ink(won.prize)}
+              />
+            </View>
+            <View style={s.grow}>
+              <Text style={s.resultTitle}>
+                {won.prize.jackpot ? "Jackpot! " : "You won "}
+                {won.prize.crate ? "a " : ""}
+                {won.prize.label.replace(/ jackpot$/i, "")}
+              </Text>
+              {!!won.granted.fallback && (
+                <Text style={s.small}>{grantedText(won.granted)}</Text>
+              )}
+            </View>
+          </Enter>
+        )}
+        <FullSlots today={today} rewards={segments} />
+        <Message error={error} />
+      </Enter>
+    </View>
   );
 }
 
@@ -1146,9 +1580,10 @@ export function PassTrack({
   );
 }
 
-export type DailyTab = "daily" | "lucky" | "missions" | "pass";
+export type DailyTab = "daily" | "spin" | "lucky" | "missions" | "pass";
 const TABS: { id: DailyTab; label: string; icon: Icon }[] = [
   { id: "daily", label: "Daily", icon: "calendar" },
+  { id: "spin", label: "Spin", icon: "disc" },
   { id: "lucky", label: "Daily Aim", icon: "target" },
   { id: "missions", label: "Missions", icon: "check-square" },
   { id: "pass", label: "Pass", icon: "award" },
@@ -1159,6 +1594,7 @@ export function readyToCollect(t: Today, now = Date.now()) {
   return {
     daily: !t.streak.claimedToday,
     gift: !t.gift.readyAt || Date.parse(t.gift.readyAt) <= now,
+    spin: t.spin.free + t.spin.tokens > 0,
     lucky: t.lucky.free > 0,
     missions:
       t.missions.list.some((m) => !m.claimed && m.progress >= m.goal) ||
@@ -1173,7 +1609,7 @@ export function readyToCollect(t: Today, now = Date.now()) {
 }
 
 /**
- * Shared board for daily rewards, missions and the pass.
+ * Shared board for daily rewards, the prize wheel, missions and the pass.
  * It fills its parent and draws no backdrop: place it as a club page, or inside a full-screen
  * `Modal` (with `supportedOrientations={["landscape"]}`) over the club art.
  */
@@ -1198,7 +1634,7 @@ export function DailyHub({
   const [today, setToday] = useState<Today | null>(null);
   const [error, setError] = useState("");
   const [width, setWidth] = useState(760);
-  const narrow = width < 700;
+  const narrow = width < 720;
   const request = useRef(0);
   const load = () => {
     const id = ++request.current;
@@ -1273,6 +1709,8 @@ export function DailyHub({
           <PageFade token={tab}>
             {tab === "daily" ? (
               <StreakCalendar {...shared} />
+            ) : tab === "spin" ? (
+              <SpinWheel {...shared} />
             ) : tab === "lucky" ? (
               <LuckyShot {...shared} onShoot={onLucky} />
             ) : tab === "missions" ? (
@@ -1436,6 +1874,40 @@ const s = StyleSheet.create({
   },
   giftTitle: { color: C.text, fontSize: 12, fontWeight: "800" },
   giftSub: { color: "#90aabd", fontSize: 10, fontWeight: "700" },
+  wheelShadow: {
+    shadowColor: "#000",
+    shadowOpacity: 0.55,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  wheelHub: {
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    borderWidth: 2,
+    borderColor: "#fff1cc",
+  },
+  hubText: { color: C.ink, fontWeight: "900", letterSpacing: 1 },
+  pin: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: "#fff1cc",
+    borderWidth: 2,
+    borderColor: C.gold,
+  },
+  pointer: {
+    marginTop: -3,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 11,
+    borderRightWidth: 11,
+    borderTopWidth: 22,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: C.gold,
+  },
   result: {
     flexDirection: "row",
     alignItems: "center",

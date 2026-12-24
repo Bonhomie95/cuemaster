@@ -9,6 +9,7 @@ import {
   DAILY,
   nextStreakDay,
   pickMissions,
+  rollWheel,
   tierOf,
   type Reward,
 } from "../src/daily";
@@ -91,6 +92,23 @@ test("every daily reward is something the server can pay", () => {
     ...DAILY.lucky.prizes.map((p) => p.reward),
     DAILY.missions.bonus.reward,
   ].forEach(assertPayable);
+});
+test("the wheel's weights total 100, every prize can be paid, and the odds hold", () => {
+  assert.equal(DAILY.wheel.length, 8);
+  assert.equal(
+    DAILY.wheel.reduce((sum, w) => sum + w.weight, 0),
+    100,
+  );
+  DAILY.wheel.forEach((w) => assertPayable(w.reward));
+  const hits = new Array(DAILY.wheel.length).fill(0);
+  const rolls = 40000;
+  for (let i = 0; i < rolls; i++) hits[rollWheel()]++;
+  hits.forEach((n, i) =>
+    assert.ok(
+      Math.abs(n / rolls - DAILY.wheel[i].weight / 100) < 0.02,
+      `${DAILY.wheel[i].label} came up ${n} times`,
+    ),
+  );
 });
 test("pass tiers are 250 XP apart and premium is worth far more than free", () => {
   assert.equal(DAILY.pass.free.length, 30);
@@ -232,7 +250,7 @@ test(
 );
 
 test(
-  "unversioned builds can render the lobby and claim a gift with retired actions disabled",
+  "unversioned builds can render the lobby and the wheel, with the retired video shots disabled",
   skip,
   async () => {
     const { call } = await guest();
@@ -241,11 +259,113 @@ test(
       const claim = await call("/me/gift/claim", "POST", {});
       assert.equal(claim.status, 200);
       for (const t of [board, claim.body.today]) {
-        assert.equal(t.spin.free + t.spin.tokens, 0);
-        assert.deepEqual(t.spin.segments, []);
+        assert.equal(t.spin.free, 1);
+        assert.deepEqual(
+          t.spin.segments.map((s: any) => s.label),
+          DAILY.wheel.map((w) => w.label),
+        );
         assert.equal(t.lucky.free + t.lucky.tokens, 0);
         assert.deepEqual(t.slots, { held: 0, max: SLOTS });
         assert.equal(t.streak.rewards[4].crate.tier, "club");
+      }
+    } finally {
+      await call("/me", "DELETE", { confirm: "DELETE" });
+    }
+  },
+);
+
+test(
+  "one free spin a day, one more per rewarded video, and the video cap holds under a race",
+  skip,
+  async () => {
+    const { id, call } = await guest();
+    let player: any;
+    /** The spin pays exactly its segment, and the balance moves by exactly what it reports. */
+    const spin = async (version = "") => {
+      const before = player;
+      const r = await call(
+        "/me/spin",
+        "POST",
+        {},
+        version ? { "X-CueMaster-Competition": version } : {},
+      );
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const { reward, label } = DAILY.wheel[r.body.index];
+      assert.equal(r.body.prize.label, label);
+      const g = r.body.granted;
+      const inCoins = version === "2" && reward.crate;
+      assert.equal(g.rubies, reward.rubies || 0);
+      assert.equal(
+        g.coins,
+        (reward.coins || 0) +
+          (g.fallback?.coins || 0) +
+          (inCoins ? DAILY.crateFallbackCoins[inCoins] : 0),
+      );
+      assert.equal(
+        (g.crate || g.fallback)?.tier,
+        inCoins ? undefined : reward.crate,
+      );
+      assert.equal(r.body.player.coins, before.coins + g.coins);
+      assert.equal(r.body.player.rubies, before.rubies + g.rubies);
+      player = r.body.player;
+      return r.body;
+    };
+    const ticket = async () =>
+      (await call("/ads/reward-ticket", "POST", { purpose: "spin" })).body
+        .ticket;
+    const redeem = async (t: string) =>
+      (await call(`/ads/reward-ticket/${t}/redeem`, "POST", {})).status;
+    try {
+      // Two taps at once on the one free spin: one pays.
+      const both = await Promise.all([
+        call("/me/spin", "POST", {}),
+        call("/me/spin", "POST", {}),
+      ]);
+      assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+      const none = both.find((r) => r.status === 409)!;
+      player = both.find((r) => r.status === 200)!.body.player;
+      assert.match(none.body.error, /video/);
+      assert.equal(none.body.today.spin.free, 0);
+
+      // One rewarded video grants exactly one more spin.
+      assert.equal(await redeem(await ticket()), 200);
+      const board = (await call("/me/today")).body.spin;
+      assert.equal(board.tokens, 1);
+      assert.equal(board.adSpinsLeft, DAILY.spins.adPerDay - 1);
+      assert.equal((await spin()).today.spin.tokens, 0);
+      assert.equal((await call("/me/spin", "POST", {})).status, 409);
+
+      // Three more tickets redeemed at once: only the two the daily cap still allows grant.
+      const racing = [await ticket(), await ticket(), await ticket()];
+      const statuses = await Promise.all(racing.map(redeem));
+      assert.deepEqual(statuses.sort(), [200, 200, 409]);
+      const capped = (await call("/me/today")).body.spin;
+      assert.equal(capped.tokens, 2);
+      assert.equal(capped.adSpinsLeft, 0);
+      assert.equal(
+        (await call("/ads/reward-ticket", "POST", { purpose: "spin" })).status,
+        409,
+        "a capped day refuses before the advert is shown",
+      );
+      assert.equal(
+        (
+          await call("/ads/reward-ticket", "POST", {
+            purpose: "spin",
+            crateId: randomUUID(),
+          })
+        ).status,
+        400,
+        "a ticket pays for one thing",
+      );
+      await spin();
+      await spin();
+      assert.equal((await call("/me/spin", "POST", {})).status, 409);
+
+      // The 1.0.3 apps are paid too: in coins where a crate cannot be drawn.
+      await edit(id, { spinTokens: 6 });
+      for (let i = 0; i < 3; i++) {
+        await spin("2");
+        await spin("3");
       }
     } finally {
       await call("/me", "DELETE", { confirm: "DELETE" });
@@ -324,6 +444,7 @@ test(
       const rewards = [
         ...board.streak.rewards,
         ...board.lucky.rings,
+        ...board.spin.segments,
         board.missions.bonus.reward,
         ...board.pass.rewards.flatMap((t: any) => [t.free, t.premium]),
       ];

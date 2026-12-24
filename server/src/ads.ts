@@ -71,6 +71,25 @@ export const clientRedeemAllowed = (env = process.env) =>
 export function installAds(app: Express, db: Db, required: RequestHandler) {
   const tickets = db.collection<any>("adTickets"),
     users = db.collection<any>("players");
+  /** What a video adds outright, each capped per day: a handful of coins, or one wheel spin. */
+  const extras = {
+    coins: {
+      field: "coins",
+      adds: DAILY.videoCoins.coins,
+      day: "coinAdDay",
+      count: "coinAdCount",
+      cap: DAILY.videoCoins.perDay,
+      used: "Today's free-coin videos are used. More tomorrow.",
+    },
+    spin: {
+      field: "spinTokens",
+      adds: 1,
+      day: "spinAdDay",
+      count: "spinAdCount",
+      cap: DAILY.spins.adPerDay,
+      used: "Today's video spins are used. More tomorrow.",
+    },
+  };
   app.post(
     "/ads/reward-ticket",
     required,
@@ -84,23 +103,20 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
         return res
           .status(409)
           .json({ error: "Video rewards are not available yet." });
-      // A ticket pays for one thing: an hour off a started crate, or a handful of coins.
+      // A ticket pays for one thing: an hour off a started crate, a wheel spin, or some coins.
       const input = z
         .union([
           z.object({ crateId: z.string().uuid() }).strict(),
-          z.object({ purpose: z.literal("coins") }).strict(),
+          z.object({ purpose: z.enum(["coins", "spin"]) }).strict(),
         ])
         .parse(req.body);
       // Refuse before the advert rather than after it: a capped day would pay nothing.
       // `redeem()` enforces the same caps again inside its own write.
       const day = new Date().toISOString().slice(0, 10);
       if ("purpose" in input) {
-        const used =
-          req.player.coinAdDay === day ? req.player.coinAdCount || 0 : 0;
-        if (used >= DAILY.videoCoins.perDay)
-          return res.status(409).json({
-            error: "Today's free-coin videos are used. More tomorrow.",
-          });
+        const x = extras[input.purpose];
+        const used = req.player[x.day] === day ? req.player[x.count] || 0 : 0;
+        if (used >= x.cap) return res.status(409).json({ error: x.used });
       } else {
         const crate = (req.player.crates || []).find(
           (c: any) => c.id === input.crateId,
@@ -159,7 +175,7 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
   );
 
   /**
-   * Redeem one ticket: a fixed handful of coins, or one hour off its crate.
+   * Redeem one ticket: a fixed handful of coins, a wheel spin, or one hour off its crate.
    *
    * The ticket burn is the idempotency key: one signed callback, one grant. The daily cap is
    * then applied inside a single pipeline update, because two callbacks arriving together used
@@ -173,36 +189,32 @@ export function installAds(app: Express, db: Db, required: RequestHandler) {
     );
     if (!ticket) return false;
     const day = new Date().toISOString().slice(0, 10);
-    if (ticket.purpose === "coins") {
+    const x = extras[ticket.purpose as keyof typeof extras];
+    if (x) {
       const watched = {
         $cond: [
-          { $eq: ["$coinAdDay", day] },
-          { $ifNull: ["$coinAdCount", 0] },
+          { $eq: [`$${x.day}`, day] },
+          { $ifNull: [`$${x.count}`, 0] },
           0,
         ],
       };
-      const allowed = { $lt: [watched, DAILY.videoCoins.perDay] };
+      const allowed = { $lt: [watched, x.cap] };
       const prior = await users.findOneAndUpdate({ _id: ticket.playerId }, [
         {
           $set: {
-            coins: {
+            [x.field]: {
               $add: [
-                { $ifNull: ["$coins", 0] },
-                { $cond: [allowed, DAILY.videoCoins.coins, 0] },
+                { $ifNull: [`$${x.field}`, 0] },
+                { $cond: [allowed, x.adds, 0] },
               ],
             },
-            coinAdDay: day,
-            coinAdCount: {
-              $cond: [allowed, { $add: [watched, 1] }, watched],
-            },
+            [x.day]: day,
+            [x.count]: { $cond: [allowed, { $add: [watched, 1] }, watched] },
           },
         },
       ]);
       if (!prior) return false;
-      return (
-        (prior.coinAdDay === day ? prior.coinAdCount || 0 : 0) <
-        DAILY.videoCoins.perDay
-      );
+      return (prior[x.day] === day ? prior[x.count] || 0 : 0) < x.cap;
     }
     const now = new Date();
     const held = { $ifNull: ["$crates", []] };

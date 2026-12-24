@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import type { Express, RequestHandler } from "express";
 import type { Db, Document } from "mongodb";
 import { rateLimit } from "express-rate-limit";
@@ -10,12 +10,13 @@ import {
   showsCrates,
   type Crate,
 } from "./rewards";
+import { adsConfigured } from "./ads";
 import { currentSeason } from "./season";
 import { dailyKey } from "./catalog";
 import { LUCKY, dailyTarget } from "../../mobile/src/physics/engine";
 
 /**
- * Streaks, free gifts, skill drills, missions and seasonal progress.
+ * Streaks, free gifts, the prize wheel, skill drills, missions and seasonal progress.
  * Each atomic write checks the rule (not yet claimed today, gift cooled down, mission complete, tier reached), so a double tap
  * or a retried request finds nothing to update and pays nothing. All state lives on the player
  * document, so deleting an account deletes it too.
@@ -50,6 +51,8 @@ type Mission = {
 export const DAILY: {
   streak: Reward[];
   gift: { hours: number; coins: number };
+  wheel: { label: string; weight: number; reward: Reward; jackpot?: boolean }[];
+  spins: { freePerDay: number; adPerDay: number };
   lucky: { prizes: { label: string; reward: Reward }[] };
   videoCoins: { coins: number; perDay: number };
   missions: {
@@ -80,6 +83,23 @@ export const DAILY: {
     { crate: "silver", rubies: 5 },
   ],
   gift: { hours: 4, coins: 100 },
+  // Wheel order, clockwise from the pointer; segment 0 sits under it at rest. Weights total 100.
+  wheel: [
+    { label: "50 coins", weight: 30, reward: { coins: 50 } },
+    { label: "1 ruby", weight: 12, reward: { rubies: 1 } },
+    { label: "100 coins", weight: 24, reward: { coins: 100 } },
+    { label: "Club crate", weight: 7, reward: { crate: "club" } },
+    { label: "250 coins", weight: 14, reward: { coins: 250 } },
+    { label: "3 rubies", weight: 4, reward: { rubies: 3 } },
+    { label: "500 coins", weight: 7, reward: { coins: 500 } },
+    {
+      label: "2,500 coins jackpot",
+      weight: 2,
+      reward: { coins: 2500 },
+      jackpot: true,
+    },
+  ],
+  spins: { freePerDay: 1, adPerDay: 3 },
   lucky: {
     prizes: [
       { label: "Bullseye", reward: { coins: 1000, rubies: 5 } },
@@ -258,6 +278,11 @@ export function pickMissions(playerId: string, date: string) {
     [rest[i], rest[j]] = [rest[j], rest[i]];
   }
   return [first, ...rest.slice(0, perDay - 1)];
+}
+
+export function rollWheel() {
+  let ticket = randomInt(DAILY.wheel.reduce((sum, w) => sum + w.weight, 0));
+  return DAILY.wheel.findIndex((w) => (ticket -= w.weight) < 0);
 }
 
 export const tierOf = (xp: number) =>
@@ -446,6 +471,24 @@ export function todayView(u: any, now = new Date(), crates = true) {
       hours: DAILY.gift.hours,
       readyAt: giftReady > now.getTime() ? new Date(giftReady) : null,
     },
+    spin: {
+      free: Math.max(
+        0,
+        DAILY.spins.freePerDay -
+          (u.spinFreeDay === date ? u.spinFreeUsed || 0 : 0),
+      ),
+      tokens: u.spinTokens || 0,
+      adSpinsLeft: Math.max(
+        0,
+        DAILY.spins.adPerDay - (u.spinAdDay === date ? u.spinAdCount || 0 : 0),
+      ),
+      ads: adsConfigured(),
+      segments: DAILY.wheel.map((w) => ({
+        label: w.label,
+        jackpot: !!w.jackpot,
+        ...shown(w.reward),
+      })),
+    },
     lucky: {
       free: u.luckyDay === date ? 0 : 1,
       target: dailyTarget(date),
@@ -510,15 +553,13 @@ export function installDaily(
   });
   const empty = z.object({}).strict();
   const payable = (req: any, r: Reward) => (showsCrates(req) ? r : inCoins(r));
-  // Earlier builds read these fields on first render, even with no daily
-  // actions available. Keep the retired controls disabled. They also draw
-  // a fixed target, so only advertise a shot to clients that draw today's.
+  // Apps before 1.0.3 read the retired video-shot fields on first render, and draw a
+  // fixed target, so only advertise a shot to clients that draw today's.
   const board = (req: any, u: any) => {
     const today = todayView(u, undefined, showsCrates(req));
     if (req.get("X-CueMaster-Competition")) return today;
     return {
       ...today,
-      spin: { free: 0, tokens: 0, ads: false, adSpinsLeft: 0, segments: [] },
       lucky: { ...today.lucky, free: 0, tokens: 0, ads: false, adShotsLeft: 0 },
     };
   };
@@ -590,6 +631,66 @@ export function installDaily(
       });
     }
     answer(res, updated, { granted: paid(updated) });
+  });
+
+  app.post("/me/spin", required, limit, async (req: any, res) => {
+    empty.parse(req.body ?? {});
+    const date = dailyKey();
+    // Rolled before the write and paid inside it: the spin and its prize land together.
+    const index = rollWheel();
+    const segment = DAILY.wheel[index];
+    const reward = payable(req, segment.reward);
+    const { stages, paid } = grant(reward);
+    // The day's free spin goes first; only then does a spin cost an earned token.
+    const updated =
+      (await users.findOneAndUpdate(
+        {
+          _id: req.player._id,
+          $or: [
+            { spinFreeDay: { $ne: date } },
+            { spinFreeUsed: { $lt: DAILY.spins.freePerDay } },
+          ],
+        },
+        [
+          ...stages,
+          {
+            $set: {
+              spinFreeDay: date,
+              spinFreeUsed: {
+                $cond: [
+                  { $eq: ["$spinFreeDay", date] },
+                  { $add: [{ $ifNull: ["$spinFreeUsed", 0] }, 1] },
+                  1,
+                ],
+              },
+            },
+          },
+        ],
+        { returnDocument: "after" },
+      )) ||
+      (await users.findOneAndUpdate(
+        { _id: req.player._id, spinTokens: { $gte: 1 } },
+        [
+          ...stages,
+          { $set: { spinTokens: { $subtract: ["$spinTokens", 1] } } },
+        ],
+        { returnDocument: "after" },
+      ));
+    if (!updated)
+      return refuse(req, res, 409, (u) =>
+        adsConfigured() && u && todayView(u).spin.adSpinsLeft > 0
+          ? "No spins left. Watch a video for another."
+          : "No spins left today. Your free spin is back tomorrow.",
+      );
+    answer(res, updated, {
+      index,
+      prize: {
+        label: segment.label,
+        jackpot: !!segment.jackpot,
+        ...publicReward(reward),
+      },
+      granted: paid(updated),
+    });
   });
 
   app.post("/me/lucky", required, limit, async (req: any, res) => {

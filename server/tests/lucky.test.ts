@@ -70,7 +70,6 @@ test("only one verified attempt counts, even on simultaneous submissions", async
     const send = (d: string) => call("/me/lucky", "POST", { day: d, shot });
     assert.deepEqual(board.lucky.target, dailyTarget(day));
     assert.equal(board.lucky.free, 1);
-    assert.equal(board.spin, undefined);
     assert.deepEqual(board.slots, { held: 0, max: 4 });
     assert.equal((await send("2000-01-01")).status, 409);
     const results = await Promise.all([send(day), send(day)]);

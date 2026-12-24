@@ -83,7 +83,7 @@ export function comeBack() {
     "comeback",
     new Date(Date.now() + 3 * 86_400_000),
     "Your table is waiting",
-    "A fresh Daily Aim target is waiting. One rack?",
+    "Free coins and a spin are ready. One rack?",
     false,
   );
 }

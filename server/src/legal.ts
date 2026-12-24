@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { crateOdds } from "./rewards";
+import { DAILY } from "./daily";
 
 /**
  * Public policy pages. Both stores require reachable URLs for privacy, terms, support and
@@ -69,7 +70,7 @@ const PRIVACY = () => `
 <li>Your IP address, seen transiently by the service infrastructure and used for request rate limiting.</li>
 </ul>
 <h2>Adverts</h2>
-<p>Optional videos take an hour off a reward crate or offer a fixed number of coins. The game may show ads between matches.</p>
+<p>Optional videos take an hour off a reward crate, give one more spin of the daily prize wheel or offer a fixed number of coins. The game may show ads between matches.</p>
 <p>Those videos are served by Google AdMob. We ask AdMob for <b>non-personalised adverts only</b>: we do not read your device's advertising identifier, we do not ask to track you across other apps and websites, and we do not build an advertising profile of you. Google receives the technical information it needs to deliver and count an advert, and confirms back to us that you finished watching so the reward can be applied. Google's own handling of that information is described at <a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>.</p>
 <p>We do not sell personal information.</p>
 <h2>Why we use it</h2>
@@ -135,14 +136,15 @@ const DELETE_PAGE = () => `
 <p>Encrypted backups are rotated out within 30 days. Aggregate, non-identifying counts (for example the number of challenges completed across all players) are kept. Records we must retain by law are kept only for as long as the law requires.</p>`;
 
 /**
- * The odds behind every random reward, from the same table the server rolls against, so the
+ * The odds behind every random reward, from the same tables the server rolls against, so the
  * page can never drift from the game. Crates are earned, never sold, and their contents are
  * fixed when earned; this page exists for the stores' age-rating questions and for players
  * who want to know.
  */
 const ODDS = () => {
   const crates = crateOdds();
-  return `<p>Crates are the only random reward in CueMaster, and our server decides them. They are earned by winning a match, finishing high in a weekly league or collecting daily rewards; they cannot be bought. A crate's contents are fixed the moment it is earned, so opening it early with rubies or a video only saves time.</p>
+  const total = DAILY.wheel.reduce((n, w) => n + w.weight, 0);
+  return `<p>Crates and the daily prize wheel are the only random rewards in CueMaster, and our server decides them. Crates are earned by winning a match, finishing high in a weekly league or collecting daily rewards; they cannot be bought. A crate's contents are fixed the moment it is earned, so opening it early with rubies or a video only saves time.</p>
 <h2>Which crate a win seals</h2><ul>${crates
     .map(
       (c) =>
@@ -153,6 +155,12 @@ const ODDS = () => {
     .map(
       (c) =>
         `<li>${escape(c.name)}: ${c.coins.min.toLocaleString("en")}–${c.coins.max.toLocaleString("en")} coins, every value equally likely; plus a ${c.rubyChance}% chance of ${c.rubies.min === c.rubies.max ? c.rubies.min : `${c.rubies.min}–${c.rubies.max}`} ${c.rubies.max === 1 ? "ruby" : "rubies"}</li>`,
+    )
+    .join("")}</ul>
+<h2>The daily prize wheel</h2><p>One free spin a day, and up to ${DAILY.spins.adPerDay} more for watching a video. Spins are never sold.</p><ul>${DAILY.wheel
+    .map(
+      (w) =>
+        `<li>${escape(w.label)}: ${((100 * w.weight) / total).toFixed(1)}%</li>`,
     )
     .join("")}</ul>`;
 };

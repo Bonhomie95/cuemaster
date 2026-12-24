@@ -183,9 +183,17 @@ export default function HomeLobby(p: LobbyProps) {
           icon="calendar"
           label={today ? `Day ${today.streak.day || 1}` : "Rewards"}
           a11y="Daily rewards"
-          badge={!!(ready?.daily || ready?.missions)}
+          badge={!!(ready?.daily || ready?.spin || ready?.missions)}
           onPress={() =>
-            p.onHub(!ready?.daily && ready?.missions ? "missions" : "daily")
+            p.onHub(
+              ready?.daily
+                ? "daily"
+                : ready?.spin
+                  ? "spin"
+                  : ready?.missions
+                    ? "missions"
+                    : "daily",
+            )
           }
         />
         <Side

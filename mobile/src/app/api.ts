@@ -130,6 +130,7 @@ export type DailyMission = {
   passXp: number;
   claimed: boolean;
 };
+export type WheelSegment = DailyReward & { label: string; jackpot: boolean };
 /** `GET /me/today`: everything the daily screens draw, in one answer. */
 export type Today = {
   date: string;
@@ -138,6 +139,13 @@ export type Today = {
   streak: { day: number; claimedToday: boolean; rewards: DailyReward[] };
   /** `readyAt` is null when the gift can be collected now. */
   gift: { coins: number; hours: number; readyAt: string | null };
+  spin: {
+    free: number;
+    tokens: number;
+    adSpinsLeft: number;
+    ads: boolean;
+    segments: WheelSegment[];
+  };
   /** Daily Aim rings innermost first, `radius` in metres on the table. */
   lucky: {
     free: number;
@@ -171,6 +179,7 @@ export type Today = {
 };
 /** Every daily claim answers with the new balance and the whole board. */
 export type DailyClaim = { player: Player; today: Today; granted: Granted };
+export type SpinResult = DailyClaim & { index: number; prize: WheelSegment };
 /** `POST /me/lucky`: where the referee's replay left the cue ball, and what that ring paid. */
 export type LuckyResult = DailyClaim & {
   target: { x: number; z: number };

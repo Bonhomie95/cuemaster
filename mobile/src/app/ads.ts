@@ -8,7 +8,7 @@ import { api } from "./api";
  *
  * The advert is shown here, but nothing is granted here: the server issues a ticket, the ticket
  * travels to AdMob as the SSV user id, and AdMob's signed callback is what actually takes the
- * hour off the crate or adds the coins. That means a modified app cannot award itself anything.
+ * hour off the crate or adds the spin or coins. That means a modified app cannot award itself anything.
  *
  * A video is loaded ahead of time for the purpose on screen (`useVideo`), so its button appears
  * only once it can play at the first tap: no "loading" state, no "no video" error. The ticket is
@@ -23,8 +23,8 @@ const unit = () => {
 };
 
 export type RewardOutcome = "granted" | "dismissed" | "unavailable";
-/** What a video pays for: an hour off a started crate, or coins. */
-export type RewardFor = { crateId: string } | { purpose: "coins" };
+/** What a video pays for: an hour off a started crate, one more wheel spin, or coins. */
+export type RewardFor = { crateId: string } | { purpose: "spin" | "coins" };
 const keyOf = (t: RewardFor) =>
   "crateId" in t ? "crate:" + t.crateId : t.purpose;
 /** A ticket lives 15 minutes on the server; draw a fresh one well before that. */

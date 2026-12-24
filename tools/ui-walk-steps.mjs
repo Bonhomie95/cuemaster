@@ -66,6 +66,16 @@ export const walkSteps = [
         "[...document.querySelectorAll('[aria-label]')].some(e => e.getAttribute('aria-label').startsWith('Next free gift in'))",
       );
     });
+    await check("the prize wheel: one free spin, then its prize", async () => {
+      await a.tap("Spin");
+      await a.see("Your free spin is ready");
+      await sleep(600);
+      await snap(a, "13-wheel");
+      await a.tap("Spin the wheel");
+      await a.see(/You won|Jackpot!/, 12000);
+      await snap(a, "13a-wheel-prize");
+      await a.see("No spins left today");
+    });
     await check(
       "Daily Aim shows the current target and verifies the shot",
       async () => {

@@ -61,6 +61,7 @@ const SECTIONS: {
     icon: "calendar",
     accent: "#4aa8ff",
     lines: [
+      "Free coins every four hours, a free spin every day.",
       "One precision target per day in Daily Aim.",
       "Three missions a day, and the season pass with a reward on every tier.",
       "The Daily Shot: one layout for everyone, fewest shots wins.",
