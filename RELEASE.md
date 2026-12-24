@@ -199,8 +199,8 @@ it today. An organization account (registered with a D-U-N-S number) skips that 
    are reviewed together with version 1.0.
 6. **App Privacy:** your app → App Privacy → see "Privacy answers" below. Privacy policy URL:
    `https://cuemaster-api.onrender.com/legal/privacy`.
-7. **Age rating:** Review the questionnaire against the current build. Matches and events
-   are free to enter. Players can exchange preset chat lines only. The app retains its 18+
+7. **Age rating:** Review the questionnaire against the current build. Online and friends'
+   matches take an entry in game coins that have no cash value; events are free. Players can exchange preset chat lines only. The app retains its 18+
    age gate.
 8. **Version 1.0 page:** the 8 screenshots under "iPhone 6.9″ Display"; subtitle, description
    and keywords from "Store text"; support URL `https://cuemaster-api.onrender.com/legal/support`;
@@ -304,7 +304,7 @@ Play. The server enforces "once per account" for the starter pack and "this seas
 **Full description for both stores**
 
 ```
-The world is your table. Play 3D pool across 14 cities, each with its own table and trick shots. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Every match and tournament is free to enter.
+The world is your table. Play 3D pool across 14 cities, each with its own table and trick shots. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Online and friends' matches take a coin entry and the winner collects both. Playing the computer, sharing one phone and tournaments are free.
 
 CONTROL THE CUE
 Drag the cue itself to line up a cut, or use the fine-aim wheel for a small adjustment. Pull back for power and add draw, follow or side spin. Watch the ball catch the cushion or rattle in the jaws, then replay a practice shot in slow motion.
@@ -332,7 +332,10 @@ Optional in-app purchases and reward videos. Coins and rubies are in-game items 
    this ("Online opponents"). The separate Vs Computer mode is labelled HOUSE in the game.
 3. Optional purchases include coins, rubies, the starter pack, a seasonal pass and the displayed piggy bank balance. Cues unlock permanently.
 4. Daily Aim allows one free shot a day. The server replays the shot to check where the cue ball stopped relative to the daily target.
-5. Matches and tournaments are free. Event placement awards are fixed in-game items. Coins and rubies have no value outside the game.
+5. Online matches and matches with a friend take the coin entry shown on the city card, and the
+   winner receives both entries. If a match cannot finish, each player gets the entry back. Matches
+   against the computer or on one phone, and all tournaments, are free. Event placement awards are
+   fixed in-game items. Coins and rubies cannot be cashed out, transferred or used outside the game.
 6. Account deletion: Profile → Delete account, or
    https://cuemaster-api.onrender.com/legal/delete-account
 ```

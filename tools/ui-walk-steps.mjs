@@ -159,7 +159,7 @@ export const walkSteps = [
       await snap(a, "07-searching");
       await b.tap("Play Online");
       await b.tap(`Enter ${city}`);
-      await a.see("ONLINE • 1 VS 1");
+      await a.see("WINNER TAKES ◉");
       await snap(a, "08-vs-online");
     });
     await check("online: the break plays on both phones", async () => {
@@ -236,7 +236,7 @@ export const walkSteps = [
         await a.tap("Play a player online");
         await a.tap("Enter Lagos");
         await a.see("FINDING AN OPPONENT");
-        await a.see("ONLINE • 1 VS 1", 14000);
+        await a.see("WINNER TAKES ◉ 500", 14000);
         await snap(a, "18-vs-regular");
         await sleep(3600);
         // Break if it is ours, then wait for the regular's own shot to arrive and play out.

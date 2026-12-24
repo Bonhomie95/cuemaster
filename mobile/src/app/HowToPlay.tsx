@@ -40,7 +40,9 @@ const SECTIONS: {
     icon: "gift",
     accent: "#ff5f6d",
     lines: [
-      "Win matches to open cities. All tables are free to play.",
+      "Win matches to open the next city.",
+      "Online and friends’ tables cost coins to enter. The winner takes both entries.",
+      "Playing the computer or passing the phone is free.",
       "Coins and rubies unlock cues permanently.",
     ],
   },

@@ -19,6 +19,7 @@ import { Press, Enter, CountUp, Pulse, Tap } from "./motion";
 import { celebrate, defeat } from "./feedback";
 import { sfx } from "./sound";
 import { afterWin } from "./rating";
+import CoinPurse from "./CoinPurse";
 import { session } from "../game/session";
 import {
   CHAT,
@@ -235,9 +236,13 @@ export type ResultView = {
   note?: string;
   xp: number;
   trophies?: number;
+  /** Coins won, coins given back, and the balance they bring the player to. */
+  pot?: number;
+  refunded?: number;
+  balance?: number;
 };
 /**
- * Rack results and progression.
+ * The end of a rack: what was won, in the order it matters (coins, then progress), and the
  * one obvious next step. A win gets confetti and a success haptic; a loss gets a quiet card.
  */
 export function ResultCard({
@@ -331,6 +336,35 @@ export function ResultCard({
   };
   const accent = result.won ? "#ffd05b" : result.draw ? "#9fc0d6" : "#7f96a8";
   const rewards: { key: string; drop?: boolean; node: React.ReactNode }[] = [];
+  const gained = result.pot || result.refunded || 0;
+  if (result.pot)
+    rewards.push({
+      key: "coins",
+      node: (
+        <Reward
+          icon={<Image source={icons.coin} style={s.rewardImage} />}
+          value={
+            <Text style={s.rewardValue}>+{result.pot.toLocaleString()}</Text>
+          }
+          label="COINS"
+        />
+      ),
+    });
+  if (result.refunded)
+    rewards.push({
+      key: "refund",
+      node: (
+        <Reward
+          icon={<Feather name="rotate-ccw" size={18} color="#9fc0d6" />}
+          value={
+            <Text style={s.rewardValue}>
+              +{result.refunded.toLocaleString()}
+            </Text>
+          }
+          label="REFUNDED"
+        />
+      ),
+    });
   if (result.xp > 0)
     rewards.push({
       key: "xp",
@@ -388,6 +422,9 @@ export function ResultCard({
       accessibilityLiveRegion="polite"
     >
       <Confetti play={result.won} />
+      {gained > 0 && result.balance !== undefined && (
+        <CoinPurse balance={result.balance} change={gained} delay={900} />
+      )}
       <Pressable
         disabled={!dealing}
         onPress={next}

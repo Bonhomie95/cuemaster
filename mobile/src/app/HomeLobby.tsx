@@ -84,7 +84,7 @@ export default function HomeLobby(p: LobbyProps) {
     {
       title: "Play Online",
       emblem: "globe",
-      caption: "1 vs 1 · Climb the leaderboard",
+      caption: "1 vs 1 · winner takes the pot",
       cta: "PLAY",
       art: venueArt.heritage,
       accent: "#24dbb3",

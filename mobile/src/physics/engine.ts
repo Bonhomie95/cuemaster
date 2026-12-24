@@ -81,6 +81,13 @@ export type Segment = {
   bz: number;
   jaw: boolean;
   cushion: number;
+  /** Fixed geometry, worked out once: b − a, its length and squared length, and the normal. */
+  dx: number;
+  dz: number;
+  l2: number;
+  len: number;
+  nx: number;
+  nz: number;
 };
 export const rails: Segment[] = [];
 function seg(
@@ -91,7 +98,23 @@ function seg(
   cushion: number,
   jaw = false,
 ) {
-  rails.push({ ax, az, bx, bz, jaw, cushion });
+  const dx = bx - ax,
+    dz = bz - az,
+    len = det.hypot(dx, dz);
+  rails.push({
+    ax,
+    az,
+    bx,
+    bz,
+    jaw,
+    cushion,
+    dx,
+    dz,
+    l2: dx * dx + dz * dz,
+    len,
+    nx: -dz / len,
+    nz: dx / len,
+  });
 }
 for (const s of [-1, 1]) {
   const long = s < 0 ? 0 : 1,
@@ -191,6 +214,12 @@ function approachZero(v: number, d: number) {
 }
 /** Exact cloth integration within each sliding or rolling phase. */
 export function cloth(b: Ball, dt: number) {
+  if (b.vx === 0 && b.vz === 0 && b.wx === 0 && b.wy === 0 && b.wz === 0) {
+    // At rest: what the sums below come to, signed zeros included.
+    b.vx = b.vz = b.wx = 0;
+    b.wz = -0;
+    return;
+  }
   const ox = b.wx,
     oy = b.wy,
     oz = b.wz;
@@ -253,7 +282,27 @@ function roll(b: Ball, dt: number) {
   b.wx = b.vz / R;
   b.wz = -b.vx / R;
 }
+/**
+ * Shortcuts for `tick`. A break takes up to 53 steps in one 60 Hz frame, and testing all 120
+ * pairs and 18 rails with full sums each time took longer than the frame on a phone, so the
+ * balls skipped. Each shortcut only leaves out work that cannot change a result: the referee
+ * replays every shot and must reach the same bits (tests/physics.test.ts, "the break is
+ * unchanged"). No ball moves more than STRIDE in one step.
+ */
+const STRIDE = R * 0.12,
+  /** Slower than this, one whole tick is within STRIDE. */
+  SLOW2 = (STRIDE / P.tick) * (STRIDE / P.tick) * 0.999999,
+  TOUCH2 = 2 * R * (2 * R),
+  /** Further apart than this, two balls cannot touch in this step (2R + 2 strides = 2.24R). */
+  NEAR2 = 3 * R * (3 * R),
+  /** Every rail lies at |x| >= H or |z| >= W: inside by more than this, none is in reach. */
+  REACH = R * 1.2,
+  OUTSIDE2 = R * R * 1.000001;
+const clearOfRails = (b: Ball) =>
+  Math.abs(b.x) < H - REACH && Math.abs(b.z) < W - REACH;
 export class World {
+  /** Index pairs close enough to touch in the current step, in the order `tick` visits them. */
+  private near: number[] = [];
   balls: Ball[];
   time = 0;
   events: Event[] = [];
@@ -293,21 +342,36 @@ export class World {
   tick() {
     let left = P.tick;
     while (left > 1e-10) {
-      let max = 0;
+      let max2 = 0;
       for (const b of this.balls)
-        if (!b.pocketed) max = Math.max(max, det.hypot(b.vx, b.vz));
-      const dt = this.contactStep(
-        Math.min(left, (R * 0.12) / Math.max(max, 0.1)),
-      );
+        if (!b.pocketed) max2 = Math.max(max2, b.vx * b.vx + b.vz * b.vz);
+      let limit = left;
+      if (!(max2 < SLOW2)) {
+        let max = 0;
+        for (const b of this.balls)
+          if (!b.pocketed && !(b.vx * b.vx + b.vz * b.vz < max2 * 0.999999))
+            max = Math.max(max, det.hypot(b.vx, b.vz));
+        limit = Math.min(left, STRIDE / Math.max(max, 0.1));
+      }
+      const dt = this.contactStep(limit);
       for (const b of this.balls) if (!b.pocketed) cloth(b, dt);
       this.time += dt;
       this.steps++;
       // Repeated passes separate any residual overlap and resolve cushions.
-      for (let pass = 0; pass < 4; pass++) {
-        for (let i = 0; i < this.balls.length; i++)
-          for (let j = i + 1; j < this.balls.length; j++)
-            this.collide(this.balls[i], this.balls[j]);
-        for (const b of this.balls) if (!b.pocketed) this.cushions(b);
+      // A pass that changes nothing would only repeat itself.
+      const { balls, near } = this;
+      for (let pass = 0, changed = true; pass < 4 && changed; pass++) {
+        changed = false;
+        for (let n = 0; n < near.length; n += 2) {
+          const a = balls[near[n]],
+            b = balls[near[n + 1]],
+            dx = b.x - a.x,
+            dz = b.z - a.z;
+          if (dx * dx + dz * dz >= TOUCH2) continue;
+          if (this.collide(a, b)) changed = true;
+        }
+        for (const b of balls)
+          if (!b.pocketed && this.cushions(b)) changed = true;
       }
       for (const b of this.balls) {
         if (b.pocketed) b.drop += dt;
@@ -335,23 +399,25 @@ export class World {
       const t = (-b - Math.sqrt(disc)) / a;
       if (t >= 0 && t < first) first = Math.max(1e-7, t + 1e-7);
     };
-    for (let i = 0; i < this.balls.length; i++) {
-      const a = this.balls[i];
+    const { balls, near } = this;
+    near.length = 0;
+    for (let i = 0; i < balls.length; i++) {
+      const a = balls[i];
       if (a.pocketed) continue;
-      for (let j = i + 1; j < this.balls.length; j++) {
-        const b = this.balls[j];
-        if (!b.pocketed)
-          circle(a.x - b.x, a.z - b.z, a.vx - b.vx, a.vz - b.vz, 2 * R);
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j];
+        if (b.pocketed) continue;
+        const dx = a.x - b.x,
+          dz = a.z - b.z;
+        if (dx * dx + dz * dz > NEAR2) continue;
+        near.push(i, j);
+        circle(dx, dz, a.vx - b.vx, a.vz - b.vz, 2 * R);
       }
-      if (a.vx === 0 && a.vz === 0) continue;
+      if ((a.vx === 0 && a.vz === 0) || clearOfRails(a)) continue;
       for (const s of rails) {
         circle(a.x - s.ax, a.z - s.az, a.vx, a.vz, R);
         circle(a.x - s.bx, a.z - s.bz, a.vx, a.vz, R);
-        const dx = s.bx - s.ax,
-          dz = s.bz - s.az,
-          len = det.hypot(dx, dz),
-          nx = -dz / len,
-          nz = dx / len;
+        const { dx, dz, len, nx, nz } = s;
         const d = (a.x - s.ax) * nx + (a.z - s.az) * nz,
           v = a.vx * nx + a.vz * nz;
         if (Math.abs(d) >= R && d * v < 0) {
@@ -366,12 +432,13 @@ export class World {
     }
     return Math.min(limit, first);
   }
+  /** Whether either ball changed. */
   collide(a: Ball, b: Ball, share = 1, skin = 0) {
-    if (a.pocketed || b.pocketed) return;
+    if (a.pocketed || b.pocketed) return false;
     const dx = b.x - a.x,
       dz = b.z - a.z,
       d2 = dx * dx + dz * dz;
-    if (d2 >= (2 * R + skin) * (2 * R + skin)) return;
+    if (d2 >= (2 * R + skin) * (2 * R + skin)) return false;
     const d = Math.sqrt(d2),
       nx = d > 1e-10 ? dx / d : 1,
       nz = d > 1e-10 ? dz / d : 0;
@@ -384,7 +451,7 @@ export class World {
       b.z += nz * (overlap / 2 + 1e-9);
     }
     const vn = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-    if (vn <= 0) return;
+    if (vn <= 0) return overlap > 0;
     const j = (share * (1 + P.restitution) * vn) / 2;
     a.vx -= j * nx;
     a.vz -= j * nz;
@@ -412,21 +479,24 @@ export class World {
       b.wz -= (2.5 * jv * tz) / R;
     }
     if (vn > 0.015) this.emit("ball", a.id, vn, b.id);
+    return true;
   }
+  /** Whether the ball changed. */
   cushions(b: Ball) {
-    if (b.vx === 0 && b.vz === 0) return;
+    if ((b.vx === 0 && b.vz === 0) || clearOfRails(b)) return false;
+    let changed = false;
     for (const s of rails) {
-      const dx = s.bx - s.ax,
-        dz = s.bz - s.az,
-        l2 = dx * dx + dz * dz;
+      const { dx, dz, l2 } = s;
       const t = Math.max(
         0,
         Math.min(1, ((b.x - s.ax) * dx + (b.z - s.az) * dz) / l2),
       );
       const px = b.x - s.ax - t * dx,
-        pz = b.z - s.az - t * dz,
-        d = det.hypot(px, pz);
+        pz = b.z - s.az - t * dz;
+      if (px * px + pz * pz > OUTSIDE2) continue;
+      const d = det.hypot(px, pz);
       if (d >= R || d < 1e-10) continue;
+      changed = true;
       const nx = px / d,
         nz = pz / d;
       b.x += nx * (R - d + 1e-9);
@@ -462,6 +532,7 @@ export class World {
       if (Math.abs(vn) > 0.015)
         this.emit("rail", b.id, -vn, undefined, s.jaw ? -1 : s.cushion);
     }
+    return changed;
   }
   capture(b: Ball) {
     const x = Math.abs(b.x),

@@ -20,6 +20,7 @@ module.exports = ({ config }) => {
     plugins: [
       ...(config.plugins || []),
       "./plugins/withSceneLifecycle.cjs",
+      "./plugins/withSteadyFrames.cjs",
       [
         "react-native-google-mobile-ads",
         {

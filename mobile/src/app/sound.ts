@@ -1,5 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { createAudioPlayer, type AudioPlayer } from "expo-audio";
+import {
+  createAudioPlayer,
+  setAudioModeAsync,
+  type AudioPlayer,
+} from "expo-audio";
 import { session } from "../game/session";
 
 /**
@@ -22,6 +26,17 @@ const FILES = {
   error: require("../../assets/audio/error.wav"),
 };
 export type Sound = keyof typeof FILES;
+/**
+ * Game sounds share the phone's audio and keep it open, instead of taking it again for every
+ * click. On Android taking it also paused the player's own music.
+ */
+export const shareAudio = () =>
+  setAudioModeAsync({
+    playsInSilentMode: false,
+    interruptionMode: "mixWithOthers",
+  }).catch(() => {});
+export const voice = (source: number) =>
+  createAudioPlayer(source, { keepAudioSessionActive: true });
 const players: Partial<Record<Sound, AudioPlayer>> = {};
 const KEY = "cuemaster.sound";
 void AsyncStorage.getItem(KEY)
@@ -33,9 +48,10 @@ void AsyncStorage.getItem(KEY)
 // Load every player shortly after launch: a player created on first use starts ~0.1 s late,
 // which a once-a-match sound (opponent found, the drum roll, the result) cannot spare.
 setTimeout(() => {
+  void shareAudio();
   for (const name of Object.keys(FILES) as Sound[])
     try {
-      players[name] ??= createAudioPlayer(FILES[name]);
+      players[name] ??= voice(FILES[name]);
     } catch {
       // No audio on this device; sfx stays a no-op.
     }
@@ -43,7 +59,7 @@ setTimeout(() => {
 export function sfx(name: Sound, volume = 1) {
   if (!session.sound) return;
   try {
-    const p = (players[name] ??= createAudioPlayer(FILES[name]));
+    const p = (players[name] ??= voice(FILES[name]));
     p.volume = volume;
     p.seekTo(0)
       .then(() => p.play())

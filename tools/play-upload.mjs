@@ -140,7 +140,7 @@ const LISTING = {
   title: "CueMaster: 3D Pool Billiards",
   shortDescription:
     "Play 3D 8-ball pool online, challenge friends and unlock 14 city tables.",
-  fullDescription: `The world is your table. Play 3D pool across 14 cities, each with its own table and trick shots. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Every match and tournament is free to enter.
+  fullDescription: `The world is your table. Play 3D pool across 14 cities, each with its own table and trick shots. Meet an opponent online, invite a friend with a private code or play a quick rack against the computer. Online and friends' matches take a coin entry and the winner collects both. Playing the computer, sharing one phone and tournaments are free.
 
 CONTROL THE CUE
 Drag the cue itself to line up a cut, or use the fine-aim wheel for a small adjustment. Pull back for power and add draw, follow or side spin. Watch the ball catch the cushion or rattle in the jaws, then replay a practice shot in slow motion.
@@ -257,7 +257,7 @@ if (!args.includes("--products-only")) {
       releaseNotes: [
         {
           language: LANG,
-          text: "Drag the cue to aim, fine-tune softer shots and watch balls drop into the pocket. Try a different Daily Aim target every day. Matches and tournaments are free to enter across 14 cities.",
+          text: "Breaks now run smoothly with every ball moving. Online and friends' matches have a coin entry and the winner collects both. A ring round your picture fills up to the next level, and opening a new city gets its own celebration.",
         },
       ],
     };

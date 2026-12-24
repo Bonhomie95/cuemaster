@@ -53,6 +53,8 @@ export type Venue = {
   level: number;
   /** Refereed wins needed at the table before this one. */
   wins?: number;
+  /** What each player puts in online or in a friend's room; the winner takes both. */
+  stake?: number;
   skin: number;
   mood: string;
   /** The table's tier in RULES; absent from servers before tiers (Classic). */

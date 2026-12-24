@@ -153,7 +153,7 @@ export default function Lobby(p: LobbyProps) {
     >
       <View style={s.headingRow}>
         <Text style={s.heading}>{headings[p.page]}</Text>
-        <Badge icon="award" text={`LV ${p.player.level} · ${p.player.xp} XP`} />
+        <Badge icon="award" text={`LV ${p.player.level}`} />
       </View>
       <ScrollView
         key={p.page}

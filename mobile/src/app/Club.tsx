@@ -19,11 +19,12 @@ import { setDirectCue } from "./cueControl";
 import { setSound } from "./sound";
 import { enableReminders } from "./notify";
 import { DailyHub, DailyTab, LuckyCard } from "./DailyRewards";
-import { PlayerBadge, CurrencyPill } from "./TopBar";
+import { PlayerBadge, CurrencyPill, LevelRing } from "./TopBar";
+import Advance, { AdvanceView } from "./Advance";
 import { restorePending } from "./billing";
 import { comeBack } from "./notify";
-import { Press, Enter, CountUp, PageFade, Pulse, Tap } from "./motion";
-import { celebrate, useAwake } from "./feedback";
+import { Press, Enter, PageFade, Tap } from "./motion";
+import { useAwake } from "./feedback";
 import MatchSearch, { SearchKind } from "./MatchSearch";
 import { online } from "../game/online";
 import { CpuOpponent } from "../game/cpu";
@@ -485,13 +486,10 @@ function ClubBody() {
   const [verificationError, setVerificationError] = useState("");
   /** A brand-new guest picks a name and flag before anyone else sees "Rookie". */
   const [naming, setNaming] = useState(false);
-  const [levelUp, setLevelUp] = useState<number | null>(null);
-  // A new level waits until a win has finished dealing its prizes.
+  /** A level gained or a city opened: the player's picture travels there from the last one. */
+  const [journey, setJourney] = useState<AdvanceView | null>(null);
+  // It waits until a win has finished dealing its prizes.
   const [revealing, setRevealing] = useState(false);
-  const levelShown = levelUp !== null && !revealing;
-  useEffect(() => {
-    if (levelShown) celebrate("levelup");
-  }, [levelShown]);
   const lastLevel = useRef<number | null>(null);
   const lastLocks = useRef<Record<string, string> | null>(null);
   const retryVerification = useRef<(() => void) | null>(null);
@@ -575,14 +573,28 @@ function ClubBody() {
       lastLocks.current = null;
       return;
     }
-    if (lastLevel.current !== null && player.level > lastLevel.current) {
-      setLevelUp(player.level);
-    } else if (lastLocks.current) {
-      // A table opened by wins rather than by a level: say so, the level card covers the rest.
-      const opened = catalog?.venues.find(
-        (v) => lastLocks.current![v.id] && !player.locks?.[v.id],
+    const leveled =
+      lastLevel.current !== null && player.level > lastLevel.current;
+    const cities = catalog?.venues || [],
+      i = cities.findIndex(
+        (v) => lastLocks.current?.[v.id] && !player.locks?.[v.id],
       );
-      if (opened) setToast(`${opened.name} is open.`);
+    if (i > 0)
+      setJourney({
+        from: { label: cities[i - 1].name, art: venueArt[cities[i - 1].id] },
+        to: { label: cities[i].name, art: venueArt[cities[i].id] },
+        title: `${cities[i].name} is open`,
+        note: leveled ? `Level ${player.level}` : undefined,
+      });
+    else if (leveled) {
+      const next = cities.find((v) => v.level === player.level),
+        lock = next && lockOf(player, next);
+      setJourney({
+        from: { label: `${lastLevel.current}` },
+        to: { label: `${player.level}` },
+        title: `Level ${player.level}`,
+        note: lock ? `${lock} ${next.name}` : undefined,
+      });
     }
     lastLevel.current = player.level;
     lastLocks.current = player.locks || null;
@@ -931,6 +943,8 @@ function ClubBody() {
     };
     launchRef.current = l;
     setLaunch(l);
+    // The entry has left the balance; the club shows it the moment the player is back.
+    if (m.coins !== undefined) setPlayer((p) => p && { ...p, coins: m.coins! });
   }, [liveMatchId]);
   // The new balance and level wait for the result card: adopting them at once opened the
   // level-up dialog over the deciding shot and gave the result away.
@@ -1212,32 +1226,21 @@ function ClubBody() {
       </View>
     </Modal>
   );
-  const levelVenue = catalog?.venues.find((v) => v.level === levelUp),
-    levelLock = levelVenue && player ? lockOf(player, levelVenue) : null;
   const levelModal = (
     <Modal
       supportedOrientations={["landscape"]}
-      visible={levelShown}
+      visible={!!journey && !revealing}
       transparent
       animationType="fade"
-      onRequestClose={() => setLevelUp(null)}
+      onRequestClose={() => setJourney(null)}
     >
-      <View style={u.scrim}>
-        <Enter pop from={0} style={[u.eventModal, u.levelCard]}>
-          <Pulse style={u.levelBadge}>
-            <Text style={u.levelNumber}>{levelUp}</Text>
-          </Pulse>
-          <Text style={u.modalTitle}>Level {levelUp}</Text>
-          {!!levelVenue && (
-            <Text style={u.body}>
-              {levelLock
-                ? `${levelVenue.name} is in reach: ${levelLock}.`
-                : `${levelVenue.name} is open.`}
-            </Text>
-          )}
-          <Action label="Keep playing" onPress={() => setLevelUp(null)} />
-        </Enter>
-      </View>
+      {journey && (
+        <Advance
+          view={journey}
+          avatar={player?.avatar || 0}
+          onDone={() => setJourney(null)}
+        />
+      )}
     </Modal>
   );
   const rewardModal = (
@@ -1792,6 +1795,7 @@ function ClubBody() {
                   });
               }}
               onJoin={() => setSearch({ venue: null, kind: "join" })}
+              onShop={() => showShop("coins")}
               onClose={() => setPage("home")}
             />
           ) : page === "more" ? (
@@ -1859,12 +1863,7 @@ function ClubBody() {
                   >
                     <View style={[u.feature, { flex: 1, minWidth: 240 }]}>
                       <View style={u.row}>
-                        <Avatar
-                          id={player.avatar}
-                          size={88}
-                          mine
-                          style={u.profileAvatar}
-                        />
+                        <LevelRing player={player} size={80} />
                         <View>
                           <Text style={u.cardTitle}>
                             {player.name} {flag(player.country)}
@@ -1875,16 +1874,7 @@ function ClubBody() {
                               ? "Guest player"
                               : "Connected account"}
                           </Text>
-                          <Text style={u.rewardText}>{player.xp} XP</Text>
                         </View>
-                      </View>
-                      <View style={u.progressTrack}>
-                        <View
-                          style={[
-                            u.progressFill,
-                            { width: `${player.xp % 100}%` },
-                          ]}
-                        />
                       </View>
                       <View style={u.stats}>
                         <View>
@@ -2230,16 +2220,9 @@ function ClubBody() {
                   : "LOCKED"}
               </Tag>
               <Text style={u.modalTitle}>{locked?.name}</Text>
-              {locked && player.level < locked.level ? (
-                <Text style={u.body}>
-                  Earn {Math.max(0, (locked.level - 1) * 100 - player.xp)} more
-                  XP.
-                </Text>
-              ) : (
-                <Text style={u.body}>
-                  {locked ? lockOf(player, locked) : ""}.
-                </Text>
-              )}
+              <Text style={u.body}>
+                {locked ? lockOf(player, locked) : ""}.
+              </Text>
               <Action
                 label={
                   locked && player.level < locked.level
@@ -2634,18 +2617,6 @@ const u = StyleSheet.create({
   },
   topRight: { flexDirection: "row", alignItems: "center", gap: 25 },
   currency: { flexDirection: "row", alignItems: "center", gap: 5 },
-  levelCard: { maxWidth: 340, padding: 20, gap: 12, alignItems: "center" },
-  levelBadge: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    borderWidth: 2,
-    borderColor: "#ffd05b",
-    backgroundColor: "#ffd05b1f",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  levelNumber: { color: "#ffd05b", fontSize: 44, fontWeight: "900" },
   rubies: { color: "#ffd7db", fontSize: 15, fontWeight: "800" },
   coins: { color: "#ffd05b", fontSize: 14, fontWeight: "700" },
   identity: {
@@ -2740,15 +2711,6 @@ const u = StyleSheet.create({
     alignItems: "center",
   },
   eventSymbol: { fontSize: 47, color: "#c8ad77" },
-  progressTrack: {
-    height: 5,
-    borderRadius: 5,
-    overflow: "hidden",
-    backgroundColor: "#263544",
-    marginTop: 18,
-    marginBottom: 8,
-  },
-  progressFill: { height: 5, backgroundColor: "#d4ba81" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 16, marginVertical: 24 },
   tableCard: {
     borderWidth: 1,
@@ -2791,12 +2753,6 @@ const u = StyleSheet.create({
     fontWeight: "700",
     color: "#f2efdf",
     marginVertical: 10,
-  },
-  profileAvatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: "#274437",
   },
   stats: {
     flexDirection: "row",

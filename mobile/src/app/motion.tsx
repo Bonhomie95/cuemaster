@@ -190,6 +190,111 @@ export function CountUp({
   );
 }
 
+type Driver = Animated.Value | Animated.AnimatedInterpolation<string | number>;
+/** A 180° arc piece: the top and right borders of a circle, rotated so it spans 0°..180°. */
+function Arc({
+  size,
+  width,
+  color,
+  rotate,
+  opacity,
+}: {
+  size: number;
+  width: number;
+  color: string;
+  rotate: Animated.AnimatedInterpolation<string>;
+  opacity?: Animated.AnimatedInterpolation<number>;
+}) {
+  return (
+    <Animated.View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: width,
+        borderTopColor: color,
+        borderRightColor: color,
+        borderBottomColor: "transparent",
+        borderLeftColor: "transparent",
+        opacity,
+        transform: [{ rotate }],
+      }}
+    />
+  );
+}
+/**
+ * A ring drawn clockwise from the top to `angle` degrees (0..360) around whatever is inside it:
+ * the shot clock, and the way to the next level. Two clipped half-arcs, so it needs no SVG
+ * dependency and moves on the native thread.
+ */
+export function Ring({
+  angle,
+  size,
+  width,
+  color,
+  track = "#ffffff1c",
+  children,
+}: {
+  angle: Driver;
+  size: number;
+  width: number;
+  color: string;
+  track?: string;
+  children?: React.ReactNode;
+}) {
+  const right = angle.interpolate({
+    inputRange: [0, 180, 360],
+    outputRange: ["-135deg", "45deg", "45deg"],
+  });
+  const left = angle.interpolate({
+    inputRange: [180, 360],
+    outputRange: ["45deg", "225deg"],
+    extrapolate: "clamp",
+  });
+  const leftOpacity = angle.interpolate({
+    inputRange: [180, 181],
+    outputRange: [0, 1],
+    extrapolate: "clamp",
+  });
+  const half = { position: "absolute", width: size / 2, height: size } as const;
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: width,
+          borderColor: track,
+        }}
+      />
+      <View style={[half, { left: size / 2, overflow: "hidden" }]}>
+        <View style={{ marginLeft: -size / 2 }}>
+          <Arc size={size} width={width} color={color} rotate={right} />
+        </View>
+      </View>
+      <View style={[half, { left: 0, overflow: "hidden" }]}>
+        <Arc
+          size={size}
+          width={width}
+          color={color}
+          rotate={left}
+          opacity={leftOpacity}
+        />
+      </View>
+      {children}
+    </View>
+  );
+}
+
 /** A slow breath for something waiting to be collected. */
 export function Pulse({
   children,

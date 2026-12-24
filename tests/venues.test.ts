@@ -6,13 +6,17 @@ import { skins } from "../mobile/src/game/session";
 import { cityDrillNames } from "../mobile/src/physics/engine";
 import { coinsShort, lockOf } from "../mobile/src/app/ladder";
 
-test("the venue ladder starts in Lagos and every city offers free play and two drills", () => {
+test("the venue ladder starts in Lagos and every city has its stake and two drills", () => {
   assert.equal(venues[0].name, "Lagos");
+  // Apps up to 1.0.3 read `entry` and cannot show a charge; newer ones read `stake`.
   assert.ok(venues.every((v) => v.entry === 0));
+  assert.equal(venues[0].stake, 250);
+  assert.equal(venues.at(-1)!.stake, 1_000_000_000);
   venues.forEach((v, i) => {
     if (i) {
       assert.ok(v.level >= venues[i - 1].level, v.id + " asks a level");
       assert.ok(v.wins > 0, v.id + " asks for wins");
+      assert.ok(v.stake > venues[i - 1].stake, v.id + " costs more");
     }
     assert.ok(skins[v.skin], v.id + " has a table finish");
     assert.ok(
@@ -30,18 +34,18 @@ test("a table opens on its level and on refereed wins at the one before it", () 
   const london = venues[1];
   assert.equal(venueLock({ xp: 0 }, venues[0]), null);
   assert.equal(venueLock({ xp: 0 }, london), "Level 2 required");
-  assert.equal(venueLock({ xp: 100 }, london), "Win 2 in Lagos · 0/2");
+  assert.equal(venueLock({ xp: 100 }, london), "Win in Lagos to open");
   assert.equal(
     venueLock({ xp: 100, venueWins: { heritage: 1 } }, london),
-    "Win 2 in Lagos · 1/2",
+    "Win in Lagos to open",
   );
   assert.equal(
     venueLock({ xp: 100, venueWins: { heritage: 2 } }, london),
     null,
   );
   // The app trusts the server's lock text, and falls back to the level alone without it.
-  const player: any = { level: 1, locks: { riviera: "Win 2 in Lagos · 0/2" } };
-  assert.equal(lockOf(player, london as any), "Win 2 in Lagos · 0/2");
+  const player: any = { level: 1, locks: { riviera: "Win in Lagos to open" } };
+  assert.equal(lockOf(player, london as any), "Win in Lagos to open");
   assert.equal(lockOf({ level: 1 } as any, london as any), "Level 2 required");
 });
 

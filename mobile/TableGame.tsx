@@ -31,7 +31,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
 import * as Haptics from "expo-haptics";
-import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
+import type { AudioPlayer } from "expo-audio";
 import {
   tableHost,
   tableHud,
@@ -42,14 +42,15 @@ import CompatibilityTable from "./src/render/CompatibilityTable";
 import { session, skins, encodeReplay } from "./src/game/session";
 import { coinsShort, flag, type Player } from "./src/app/api";
 import { Avatar as Look } from "./src/app/avatar";
-import { Press, Enter, Tap } from "./src/app/motion";
+import { Press, Enter, Ring, Tap } from "./src/app/motion";
+import CoinPurse from "./src/app/CoinPurse";
 import { afterMatch, prepareInterstitial } from "./src/app/ads";
 import { newCallouts, type Callout } from "./src/app/callouts";
 import { warn, yourTurn, youBreak } from "./src/app/feedback";
 import { online } from "./src/game/online";
 import { strokePower } from "./src/game/stroke";
 import { setDirectCue } from "./src/app/cueControl";
-import { setSound } from "./src/app/sound";
+import { setSound, shareAudio, voice } from "./src/app/sound";
 import {
   VsIntro,
   ResultCard,
@@ -389,9 +390,9 @@ function Audio() {
   useEffect(() => {
     // Let a second collision ring over the first. Reuse native voices on the break.
     const pool = (source: number, count: number) => {
-      const voices: ReturnType<typeof createAudioPlayer>[] = [];
+      const voices: AudioPlayer[] = [];
       try {
-        for (let i = 0; i < count; i++) voices.push(createAudioPlayer(source));
+        for (let i = 0; i < count; i++) voices.push(voice(source));
       } catch {}
       return { voices, next: 0, last: -Infinity };
     };
@@ -402,7 +403,7 @@ function Audio() {
       pocket: pool(require("./assets/audio/pocket.wav"), 2),
     };
     let active = true;
-    setAudioModeAsync({ playsInSilentMode: false }).catch(() => {});
+    void shareAudio();
 
     session.onEvent = (e) => {
       if (!session.sound) return;
@@ -410,7 +411,8 @@ function Audio() {
       if (!bank) return;
       if (
         (e.type === "ball" || e.type === "rail") &&
-        Math.abs(e.time - bank.last) < 0.012
+        // Closer together than this they are one clatter to the ear, and each one costs time.
+        Math.abs(e.time - bank.last) < 0.03
       )
         return;
       bank.last = e.time;
@@ -831,9 +833,9 @@ function PlayerBalls({
 /** Countdown sound, haptic and pulse for the active player's clock. */
 function useClockAlerts(player: number, seconds: number, urgent: boolean) {
   const pulse = React.useRef(new Animated.Value(1)).current;
-  const tick = React.useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const tick = React.useRef<AudioPlayer | null>(null);
   useEffect(() => {
-    tick.current = createAudioPlayer(require("./assets/audio/countdown.wav"));
+    tick.current = voice(require("./assets/audio/countdown.wav"));
     tick.current.volume = 0.4;
     return () => {
       tick.current?.remove();
@@ -883,36 +885,8 @@ function useClockAlerts(player: number, seconds: number, urgent: boolean) {
 }
 const RING = 46,
   RING_WIDTH = 3;
-/** A 180° arc piece: the top and right borders of a circle, rotated so it spans 0°..180°. */
-function Arc({
-  color,
-  rotate,
-  opacity,
-}: {
-  color: string;
-  rotate: Animated.AnimatedInterpolation<string>;
-  opacity?: Animated.AnimatedInterpolation<number>;
-}) {
-  return (
-    <Animated.View
-      style={{
-        width: RING,
-        height: RING,
-        borderRadius: RING / 2,
-        borderWidth: RING_WIDTH,
-        borderTopColor: color,
-        borderRightColor: color,
-        borderBottomColor: "transparent",
-        borderLeftColor: "transparent",
-        opacity,
-        transform: [{ rotate }],
-      }}
-    />
-  );
-}
 /**
- * The shot clock as a ring around the avatar that shrinks clockwise from the top as time runs
- * out. Drawn with two clipped half-arcs, so it needs no SVG dependency.
+ * The shot clock as a ring around the avatar that shrinks as time runs out.
  */
 function ClockRing({
   player,
@@ -963,20 +937,6 @@ function ClockRing({
       useNativeDriver: true,
     }).start();
   }, [angle, enabled, deadline, total]);
-  const rightRotate = angle.interpolate({
-    inputRange: [0, 180, 360],
-    outputRange: ["-135deg", "45deg", "45deg"],
-  });
-  const leftRotate = angle.interpolate({
-    inputRange: [180, 360],
-    outputRange: ["45deg", "225deg"],
-    extrapolate: "clamp",
-  });
-  const leftOpacity = angle.interpolate({
-    inputRange: [180, 181],
-    outputRange: [0, 1],
-    extrapolate: "clamp",
-  });
   return (
     <Animated.View
       accessibilityLabel={
@@ -992,43 +952,15 @@ function ClockRing({
         transform: [{ scale: pulse }],
       }}
     >
-      {enabled && (
-        <View
-          style={{
-            position: "absolute",
-            width: RING,
-            height: RING,
-            borderRadius: RING / 2,
-            borderWidth: RING_WIDTH,
-            borderColor: "#ffffff1c",
-          }}
-        />
-      )}
-      <View
-        style={{
-          position: "absolute",
-          left: RING / 2,
-          width: RING / 2,
-          height: RING,
-          overflow: "hidden",
-        }}
+      <Ring
+        angle={angle}
+        size={RING}
+        width={RING_WIDTH}
+        color={color}
+        track={enabled ? undefined : "transparent"}
       >
-        <View style={{ marginLeft: -RING / 2 }}>
-          <Arc color={color} rotate={rightRotate} />
-        </View>
-      </View>
-      <View
-        style={{
-          position: "absolute",
-          left: 0,
-          width: RING / 2,
-          height: RING,
-          overflow: "hidden",
-        }}
-      >
-        <Arc color={color} rotate={leftRotate} opacity={leftOpacity} />
-      </View>
-      {children}
+        {children}
+      </Ring>
       {enabled && ticking && urgent && (
         <View style={s.ringBadge}>
           <Text style={[s.ringBadgeText, { color }]}>{seconds}</Text>
@@ -1221,10 +1153,15 @@ function Game({
                       ? `${session.opponentName} let the clock run out three times.`
                       : "Three turns ran out in a row."
                     : live.draw
-                      ? "Both players left."
+                      ? live.refunded
+                        ? "Both players left. Entries refunded."
+                        : "Both players left."
                       : eightBallNote(session.progress, session.opponentName),
           xp: live.xp,
           trophies: live.trophies,
+          pot: live.pot,
+          refunded: live.refunded,
+          balance: live.player?.coins,
         }
       : null;
   const shownResult = isOnline ? liveResult : result;
@@ -1382,9 +1319,26 @@ function Game({
               caption: `LV ${online.match.opponent.level} · ${online.match.opponent.trophies} trophies`,
             }}
             title={`${online.match.venue.name.toUpperCase()} · ${online.match.private ? "FRIENDLY" : "ONLINE"}`}
-            formatLabel="ONLINE • 1 VS 1"
+            formatLabel={
+              online.match.pot
+                ? `WINNER TAKES ◉ ${coinsShort(online.match.pot)}`
+                : "ONLINE • 1 VS 1"
+            }
           />
         )}
+        {/* The entry leaves the purse over the VS card; a table resumed later has none to show. */}
+        {isOnline &&
+          !!online.match?.entry &&
+          online.match.coins !== undefined &&
+          Date.now() < online.match.introUntil && (
+            <CoinPurse
+              key={online.match.id}
+              balance={online.match.coins}
+              change={-online.match.entry}
+              delay={700}
+              until={online.match.introUntil}
+            />
+          )}
         {!!cpuIntro && session.cpu && (
           <VsIntro
             until={cpuIntro}
@@ -2061,7 +2015,9 @@ function Game({
                 {!!exitError && <Text style={s.description}>{exitError}</Text>}
                 <Text style={s.description}>
                   {isOnline
-                    ? "Resigning counts as a loss."
+                    ? online.match?.pot
+                      ? `Resigning counts as a loss. ${session.opponentName} takes the ${coinsShort(online.match.pot)} coins.`
+                      : "Resigning counts as a loss."
                     : competitive
                       ? "Leaving counts as a loss."
                       : "You will leave this rack and lose your current progress."}

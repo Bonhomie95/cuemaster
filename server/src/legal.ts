@@ -95,10 +95,10 @@ const TERMS = () => `
 <p>You must be 18 or older. Do not use another person's identity, exploit the software, manipulate challenge submissions, harass players or choose offensive names. Reports may lead to a name change or suspension after moderation.</p>
 <p>Guest progress depends on credentials held on your device. Connecting Google or Apple preserves access. Signing in to a previously registered account loads that account's progress; balances are not combined.</p>
 <h2>In-game items</h2>
-<p>Coins and rubies unlock cues. They cannot be transferred or exchanged for money. Optional purchases through Apple or Google deliver the items listed in the store.</p>
+<p>Coins and rubies are virtual items. Coins pay match entries and unlock cues; rubies unlock cues. They have no value outside the game and cannot be transferred or exchanged for money. Optional purchases through Apple or Google deliver the items listed in the store.</p>
 <p>Challenge awards are validated by our service; interrupted, invalid or duplicate submissions may earn nothing.</p>
 <h2>Competitions</h2>
-<p>All matches and tournaments are free to enter. Competition rewards are fixed in-game items based on verified performance. Apple and Google do not sponsor or administer competitions.</p>
+<p>An online match or a match with a friend costs each player the coin entry shown for its city, and the winner receives both entries. If nobody wins because both players leave or the service stops, entries are returned. Matches against the computer, matches on one phone and tournaments are free to enter. Competition rewards are fixed in-game items based on verified performance. Apple and Google do not sponsor or administer competitions.</p>
 <h2>Ending use</h2>
 <p>You can delete your account at any time in Profile. We may suspend accounts that breach these terms. ${escape(ENTITY())} may change the game or these terms; material changes will be notified in the app.</p>
 <h2>Contact</h2>

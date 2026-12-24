@@ -74,7 +74,7 @@ debugging disabled when testing Expo GL.
 - **Sound**: every table and interface sound is synthesised by `tools/build_sounds.py`; one switch in Settings silences both.
 - Branded native splash that hands over, as soon as its picture is on screen, to an entry screen drawn at random from seven Blender renders of the club room at different venues and angles (`tools/build_entry.sh`, `entryArt` in `mobile/src/app/art.ts`) with one of five tips; it shows for at least 1.5 s. The welcome page uses the same picture. Guest entry and a club home; offline practice remains accessible when the API is unavailable.
 - Profile name, country, two original avatars, persistent account progress and account deletion.
-- **City ladder** spans 14 tables from Lagos to Monaco. Levels and verified wins at the previous venue unlock them. Matches are free in every mode.
+- **City ladder** spans 14 tables from Lagos to Monaco. Levels and verified wins at the previous venue unlock them. Online and friends’ matches cost the city’s stake and the winner takes both; computer, pass-and-play and tournament play is free.
 - Six practice challenges, verified first-clear XP/coins, repeatable free practice, daily gifts.
 - Coins and rubies permanently unlock cues. Optional purchases use store-verified receipts. Rewarded videos grant a fixed coin amount.
 - **Free tournaments** use verified drill scores. Administrators publish the dates, capacity, rules and fixed coin and ruby awards for each place. When the window ends, submissions stop. Closing the event in the console credits each eligible finisher once.

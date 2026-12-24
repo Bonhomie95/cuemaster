@@ -86,11 +86,11 @@ test("MongoDB account, locks, rewards, event scores and account lifecycle", asyn
     // Level 2 is not enough for London: it also asks for two refereed wins in Lagos.
     const london = await call("/me/table", "POST", { tableId: "riviera" });
     assert.equal(london.status, 403);
-    assert.equal(london.body.error, "Win 2 in Lagos · 0/2");
+    assert.equal(london.body.error, "Win in Lagos to open");
     await winVerifiedRack(call);
     assert.equal(
       (await call("/me")).body.locks.riviera,
-      "Win 2 in Lagos · 1/2",
+      "Win in Lagos to open",
     );
     await winVerifiedRack(call);
     const opened = (await call("/me")).body;

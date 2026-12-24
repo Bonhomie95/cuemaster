@@ -44,7 +44,7 @@ import { piggyDeposit } from "./store";
 export const TROPHIES = { win: 24, loss: 16 };
 export const ONLINE_XP = { win: 40, loss: 15 };
 /** How long a dropped player has to come back before the match is theirs to lose. */
-const RETURN_MS = 45_000;
+const RETURN_MS = Number(process.env.LIVE_RETURN_MS) || 45_000;
 /**
  * A phone at a table pings every 3 s with its last round trip. Above NET_SLOW_MS, or with no ping
  * for NET_QUIET_MS, its opponent is told that link is slow, so nobody blames the game for it.
@@ -119,6 +119,8 @@ type Conn = {
   lastEmote: number;
   /** The highest rules tier the app said it plays; apps from before tiers say nothing (0). */
   rules: number;
+  /** The app shows what a table costs and pays; one that cannot is never charged. */
+  stakes: boolean;
   /** The match whose opponent was told this player's link is slow, and the no-ping timer. */
   slowIn?: string;
   quiet?: ReturnType<typeof setTimeout>;
@@ -134,12 +136,18 @@ type HouseSeat = {
 type Seat = {
   conn: Conn | null;
   profile: Profile;
+  /** The balance after paying in, for the phone's coin animation. */
+  coins?: number;
   cue: string;
   house?: HouseSeat;
 };
 type Match = {
   id: string;
   venueId: string;
+  /** What each player put in: 0 when either phone cannot show it. The winner takes both. */
+  entry: number;
+  /** The match's record; its status decides which server settles the entries. */
+  saved?: Promise<unknown>;
   seats: [Seat, Seat];
   s: Session;
   seq: number;
@@ -184,6 +192,7 @@ const message = z.discriminatedUnion("t", [
     t: z.literal("hello"),
     token: z.string().min(10).max(300),
     rules: z.number().int().min(0).max(99).optional(),
+    stakes: z.boolean().optional(),
   }),
   z.object({ t: z.literal("queue"), venueId: z.string().max(40) }),
   z.object({ t: z.literal("cancel") }),
@@ -287,6 +296,8 @@ export function installLive(
   const blocks = (a: Conn, b: Conn) =>
     a.blocked.includes(b.profile.id) || b.blocked.includes(a.profile.id);
 
+  const costs = (v: (typeof venues)[number]) =>
+    `This table costs ${v.stake.toLocaleString("en-US")} coins.`;
   /** Entry checks shared by the queue, private rooms and rematches. */
   async function eligible(conn: Conn, venueId: string) {
     const venue = venues.find((v) => v.id === venueId);
@@ -295,6 +306,8 @@ export function installLive(
     if (!u || u.suspended) return { error: "Please sign in again." };
     const lock = venueLock(u, venue);
     if (lock) return { error: lock };
+    if (conn.stakes && (u.coins || 0) < venue.stake)
+      return { error: costs(venue) };
     conn.profile = profileOf(u);
     conn.cue = u.selectedCue || "club";
     conn.form = u.form || [];
@@ -456,6 +469,36 @@ export function installLive(
         });
       return;
     }
+    // Both people pay in before the table opens, or nobody does. The house has no purse.
+    const people = [a, b].filter((x) => !x.house),
+      entry = people.every((x) => x.conn?.stakes) ? venue.stake : 0,
+      paid: Seat[] = [];
+    if (entry)
+      for (const seat of people) {
+        const u = await users.findOneAndUpdate(
+          { _id: seat.profile.id, coins: { $gte: entry } },
+          { $inc: { coins: -entry } },
+          { returnDocument: "after" },
+        );
+        if (u) {
+          seat.coins = u.coins;
+          paid.push(seat);
+          continue;
+        }
+        await users.updateMany(
+          { _id: { $in: paid.map((x) => x.profile.id) } },
+          { $inc: { coins: entry } },
+        );
+        for (const x of [a, b])
+          send(x.conn, {
+            t: "error",
+            message:
+              x === seat
+                ? costs(venue)
+                : "Your opponent could not cover the entry. Nothing was charged.",
+          });
+        return;
+      }
     // The breaker is drawn at random; seat 0 always breaks.
     const [first, second] = randomInt(2) ? [b, a] : [a, b];
     const s = new Session();
@@ -471,6 +514,7 @@ export function installLive(
     const m: Match = {
       id: randomUUID(),
       venueId,
+      entry,
       seats: [{ ...first }, { ...second }],
       s,
       seq: 0,
@@ -489,9 +533,11 @@ export function installLive(
       leaveQueue(seat.conn);
       closeRoom(seat.conn);
     }
-    await records.insertOne({
+    m.saved = records.insertOne({
       _id: m.id,
       venueId,
+      // What a restart gives back (recoverInterruptedRacks).
+      entry,
       players: m.seats.map((x) => x.profile.id),
       private: isPrivate,
       house: m.seats.some((x) => !!x.house),
@@ -499,6 +545,7 @@ export function installLive(
       status: "active",
       startedAt: new Date(),
     });
+    await m.saved;
     schedule(m, INTRO_MS);
     m.seats.forEach((seat, i) => send(seat.conn, matchMessage(m, i)));
     driveHouse(m, INTRO_MS);
@@ -508,8 +555,10 @@ export function installLive(
     const venue = venues.find((v) => v.id === m.venueId)!;
     return {
       t: "match",
-      // Old match intros format this number unconditionally.
-      pot: 0,
+      // Old match intros format the pot unconditionally.
+      pot: m.entry * 2,
+      entry: m.entry,
+      coins: m.seats[seat].coins,
       id: m.id,
       seat,
       venue,
@@ -596,7 +645,10 @@ export function installLive(
     return null;
   }
 
-  /** Record the result once, including XP and league progress. */
+  /**
+   * Record the result once, including XP and league progress. The winner takes both entries in
+   * the same write; a match nobody won gives each player theirs back.
+   */
   async function end(
     m: Match,
     winner: number | null,
@@ -607,12 +659,26 @@ export function installLive(
     m.ended = true;
     clearTimeout(m.timer);
     m.away.forEach((t) => clearTimeout(t));
-    const results: any[] = [null, null];
+    // During a deploy the new server hands open entries back while this one is still playing.
+    // Whoever takes the record first settles it, so no entry is paid out twice.
+    // ponytail: a match this server opens after that hand-back is returned at the next start,
+    // not this one. Close matches on SIGTERM if deploys ever happen at busy hours.
+    await m.saved;
+    const claimed = await records.updateOne(
+        { _id: m.id, status: "active" },
+        { $set: { status: "ended" } },
+      ),
+      returned = !claimed.modifiedCount,
+      entry = returned ? 0 : m.entry,
+      pot = entry * 2,
+      results: any[] = [null, null];
     if (winner === null) {
       for (const seat of m.seats)
-        results[m.seats.indexOf(seat)] = await users.findOne({
-          _id: seat.profile.id,
-        });
+        results[m.seats.indexOf(seat)] = await users.findOneAndUpdate(
+          { _id: seat.profile.id },
+          { $inc: { coins: seat.house ? 0 : entry } },
+          { returnDocument: "after" },
+        );
     } else {
       const inc = (field: string, by: number) => ({
         $add: [{ $ifNull: [field, 0] }, by],
@@ -645,6 +711,8 @@ export function installLive(
               ...(m.seats[winner].house
                 ? {}
                 : {
+                    coins: inc("$coins", pot),
+                    "stats.coinsWon": inc("$stats.coinsWon", pot),
                     piggy: piggyDeposit(true),
                     ...form(true),
                     // A public win counts toward opening the next table; a friend's room does not.
@@ -692,7 +760,6 @@ export function installLive(
       { _id: m.id },
       {
         $set: {
-          status: "ended",
           winner: winner === null ? null : m.seats[winner].profile.id,
           reason,
           endedAt: new Date(),
@@ -707,6 +774,8 @@ export function installLive(
         t: "end",
         winner,
         reason,
+        pot: winner === i ? pot : 0,
+        refunded: winner === null || returned ? m.entry : 0,
         trophies:
           winner === null ? 0 : winner === i ? TROPHIES.win : -TROPHIES.loss,
         xp: winner === null ? 0 : winner === i ? ONLINE_XP.win : ONLINE_XP.loss,
@@ -777,6 +846,7 @@ export function installLive(
         alive: true,
         lastEmote: 0,
         rules: m.rules || 0,
+        stakes: !!m.stakes,
       };
       conns.set(u._id, c);
       send(c, {

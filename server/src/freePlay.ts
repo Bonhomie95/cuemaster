@@ -19,12 +19,18 @@ export async function recoverInterruptedRacks(db: Db, before = new Date()) {
     ],
   );
   for await (const rack of matches.find({
-    status: "active",
+    status: { $in: ["active", "restoring"] },
     startedAt: { $lt: before },
     entry: { $gt: 0 },
   })) {
     if (!Number.isSafeInteger(rack.entry) || !Array.isArray(rack.players))
       continue;
+    // Take the rack first: the server being replaced may be settling it at this moment.
+    const taken = await matches.updateOne(
+      { _id: rack._id, status: { $in: ["active", "restoring"] } },
+      { $set: { status: "restoring" } },
+    );
+    if (!taken.matchedCount) continue;
     await users.updateMany(
       {
         _id: { $in: rack.players },
@@ -35,7 +41,10 @@ export async function recoverInterruptedRacks(db: Db, before = new Date()) {
     );
   }
   await matches.updateMany(
-    { status: "active", startedAt: { $lt: before } },
+    {
+      status: { $in: ["active", "restoring"] },
+      startedAt: { $lt: before },
+    },
     { $set: { status: "void", endedAt: before } },
   );
 }

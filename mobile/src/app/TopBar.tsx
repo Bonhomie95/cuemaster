@@ -1,11 +1,50 @@
-import React from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
 import Feather from "@expo/vector-icons/Feather";
-import { LinearGradient } from "expo-linear-gradient";
 import { Player, coinsShort } from "./api";
 import { icons } from "./art";
 import { Avatar } from "./avatar";
-import { Press, CountUp } from "./motion";
+import { Press, CountUp, Ring } from "./motion";
+
+/** The player's picture inside the way to their next level, which fills clockwise as they win. */
+export function LevelRing({
+  player,
+  size,
+  style,
+}: {
+  player: Player;
+  size: number;
+  style?: React.ComponentProps<typeof Avatar>["style"];
+}) {
+  const target = ((player.xp % 100) / 100) * 360;
+  const angle = useRef(new Animated.Value(target)).current;
+  const level = useRef(player.level);
+  useEffect(() => {
+    // A new level starts its ring from empty rather than running backwards.
+    if (level.current !== player.level) angle.setValue(0);
+    level.current = player.level;
+    const animation = Animated.timing(angle, {
+      toValue: target,
+      duration: 900,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [target, player.level]);
+  const width = Math.max(3, Math.round(size / 13));
+  return (
+    <Ring
+      angle={angle}
+      size={size + width * 2 + 4}
+      width={width}
+      color="#24dbb3"
+      track="#ffffff2e"
+    >
+      <Avatar id={player.avatar} size={size} mine style={style} />
+    </Ring>
+  );
+}
 
 /**
  * The club's header pieces: who you are and how far to the next level on the left, what you
@@ -23,20 +62,18 @@ export function PlayerBadge({
   onPress: () => void;
   compact?: boolean;
 }) {
-  const progress = (player.xp % 100) / 100;
   return (
     <Press
       accessibilityRole="button"
-      accessibilityLabel={`Open profile. Level ${player.level}, ${player.xp % 100} of 100 XP to the next level.`}
+      accessibilityLabel={`Open profile. Level ${player.level}, ${player.xp % 100}% of the way to the next.`}
       accessibilityState={{ selected }}
       onPress={onPress}
       style={s.badge}
     >
       <View>
-        <Avatar
-          id={player.avatar}
-          size={40}
-          mine
+        <LevelRing
+          player={player}
+          size={38}
           style={[s.avatar, selected && { borderColor: "#ffd05b" }]}
         />
         <View style={s.level}>
@@ -44,19 +81,9 @@ export function PlayerBadge({
         </View>
       </View>
       {!compact && (
-        <View style={{ gap: 4 }}>
-          <Text style={s.name} numberOfLines={1}>
-            {player.name}
-          </Text>
-          <View style={s.track}>
-            <LinearGradient
-              colors={["#4aa8ff", "#24dbb3"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={[s.fill, { width: `${Math.max(4, progress * 100)}%` }]}
-            />
-          </View>
-        </View>
+        <Text style={s.name} numberOfLines={1}>
+          {player.name}
+        </Text>
       )}
     </Press>
   );
@@ -96,11 +123,11 @@ export function CurrencyPill({
 const s = StyleSheet.create({
   badge: { flexDirection: "row", alignItems: "center", gap: 9 },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 2,
-    borderColor: "#ffffff40",
+    borderColor: "transparent",
     backgroundColor: "#254338",
   },
   level: {
@@ -119,14 +146,6 @@ const s = StyleSheet.create({
   },
   levelText: { color: "#10233a", fontSize: 10, fontWeight: "900" },
   name: { color: "#fffdf3", fontSize: 13, fontWeight: "800", maxWidth: 110 },
-  track: {
-    width: 96,
-    height: 5,
-    borderRadius: 3,
-    overflow: "hidden",
-    backgroundColor: "#ffffff1f",
-  },
-  fill: { height: 5, borderRadius: 3 },
   pill: {
     flexDirection: "row",
     alignItems: "center",

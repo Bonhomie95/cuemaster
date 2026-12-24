@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   World,
   ball,
@@ -253,4 +254,45 @@ test("throw friction falls with slip speed (TP A.14) and stun cuts throw more th
   };
   assert.ok(cut(false) > cut(true), `stun ${cut(false)} rolling ${cut(true)}`);
   assert.ok(cut(false) > 0.01);
+});
+
+test("the break is unchanged", () => {
+  // Phones and the referee replay each other's shots, so making the engine faster must not move
+  // one ball by one bit. The digest was taken from the engine shipped in 1.0.3.
+  const h = createHash("sha256");
+  for (const [seed, angle, power, side, top] of [
+    [1, 0, 1, 0, 0],
+    [7, 0.012, 0.92, 0.4, 0.5],
+    [42, -0.02, 0.7, -0.6, -0.4],
+    [2026, 0.004, 1, 0, 0.8],
+  ]) {
+    const w = new World(rack(seed));
+    w.strike(angle, power, side, top);
+    let ticks = 0;
+    while (w.active && ticks++ < 9600) {
+      w.tick();
+      if (ticks % 16 && w.active) continue;
+      h.update(
+        new Float64Array([
+          w.time,
+          w.steps,
+          ...w.balls.flatMap((b) => [
+            +b.pocketed,
+            ...[b.x, b.z, b.vx, b.vz, b.wx, b.wy, b.wz],
+            ...[b.qx, b.qy, b.qz, b.qw, b.drop],
+          ]),
+        ]),
+      );
+    }
+    assert.ok(!w.active, "the rack settles");
+    h.update(
+      JSON.stringify(
+        w.events.map((e) => [e.type, e.a, e.b, e.speed, e.time, e.at]),
+      ),
+    );
+  }
+  assert.equal(
+    h.digest("hex"),
+    "617cf4f11b4c2bf7bb510986d793765ef46f4c0a58d1606871153b8ed9096ed9",
+  );
 });

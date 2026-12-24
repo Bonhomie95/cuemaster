@@ -27,6 +27,10 @@ export type OnlineMatch = {
   opponent: Profile;
   cues: string[];
   introUntil: number;
+  /** What this player paid in, what the winner takes (0 when free), and the balance left. */
+  entry: number;
+  pot: number;
+  coins?: number;
 };
 export type OnlineResult = {
   won: boolean;
@@ -34,6 +38,8 @@ export type OnlineResult = {
   reason: string;
   trophies: number;
   xp: number;
+  pot: number;
+  refunded: number;
   player: Player | null;
   revealAt: number;
 };
@@ -128,7 +134,15 @@ class Online {
         ws.close();
       }, 40000);
       ws.onopen = () =>
-        ws.send(JSON.stringify({ t: "hello", token, rules: RULES_KNOWN }));
+        ws.send(
+          JSON.stringify({
+            t: "hello",
+            token,
+            rules: RULES_KNOWN,
+            // This app shows what a table costs and pays, so the server may charge for it.
+            stakes: true,
+          }),
+        );
       ws.onmessage = (e) => {
         const m = JSON.parse(String(e.data));
         if (m.t === "welcome") {
@@ -155,6 +169,8 @@ class Online {
                 reason: "gone",
                 trophies: 0,
                 xp: 0,
+                pot: 0,
+                refunded: 0,
                 player: null,
               });
             }, 4000);
@@ -341,6 +357,9 @@ class Online {
       opponent: m.opponent,
       cues: m.cues,
       introUntil: Date.now() + (m.introMs || 0),
+      entry: m.entry || 0,
+      pot: m.pot || 0,
+      coins: m.coins,
     };
     this.result = null;
     this.rematchAsked = this.rematchOffered = false;
@@ -496,6 +515,8 @@ class Online {
           reason: m.reason,
           trophies: m.trophies,
           xp: m.xp,
+          pot: m.pot || 0,
+          refunded: m.refunded || 0,
           player: m.player,
           revealAt: Date.now() + (m.revealMs || 0),
         };

@@ -1,7 +1,12 @@
 /**
  * The venue ladder, in order. Every table is visible from day one; to play one you need its
  * level, `wins` refereed wins at the table before it (computer wins the server replayed, public
- * online wins). Every unlocked venue is free to play.
+ * online wins). Practice, pass-and-play and the computer are free everywhere.
+ *
+ * `stake` is what each player puts in for an online or a friend's match; the winner takes both.
+ * It doubles through the first cities, then climbs two-and-a-half to fivefold a step, from 250
+ * in Lagos to a billion in Monaco. `entry` stays 0 for apps up to 1.0.3, which cannot show a
+ * charge and are never charged one (Conn.stakes in live.ts).
  *
  * `rules` is the table's tier in RULES (mobile/src/game/progress.ts): Classic, then call the 8,
  * call every pocket, last pocket. Bank the 8 (4) is refereed but seats no table yet: in
@@ -16,6 +21,7 @@ export const venues = [
     wins: 0,
     skin: 0,
     entry: 0,
+    stake: 250,
     rules: 0,
     mood: "Where every great run begins.",
   },
@@ -27,6 +33,7 @@ export const venues = [
     wins: 2,
     skin: 1,
     entry: 0,
+    stake: 500,
     rules: 0,
     mood: "Cool cloth. Clear focus.",
   },
@@ -38,6 +45,7 @@ export const venues = [
     wins: 2,
     skin: 2,
     entry: 0,
+    stake: 1000,
     rules: 1,
     mood: "A room for the composed player.",
   },
@@ -49,6 +57,7 @@ export const venues = [
     wins: 3,
     skin: 3,
     entry: 0,
+    stake: 2500,
     rules: 1,
     mood: "Make your mark after dark.",
   },
@@ -60,6 +69,7 @@ export const venues = [
     wins: 3,
     skin: 4,
     entry: 0,
+    stake: 5000,
     rules: 1,
     mood: "Precision in perfect balance.",
   },
@@ -71,6 +81,7 @@ export const venues = [
     wins: 3,
     skin: 5,
     entry: 0,
+    stake: 25_000,
     rules: 2,
     mood: "A table you earn.",
   },
@@ -82,6 +93,7 @@ export const venues = [
     wins: 4,
     skin: 6,
     entry: 0,
+    stake: 100_000,
     rules: 2,
     mood: "Flat top, sharp lines.",
   },
@@ -93,6 +105,7 @@ export const venues = [
     wins: 4,
     skin: 7,
     entry: 0,
+    stake: 250_000,
     rules: 2,
     mood: "Bank shots and warm nights.",
   },
@@ -104,6 +117,7 @@ export const venues = [
     wins: 4,
     skin: 8,
     entry: 0,
+    stake: 1_000_000,
     rules: 2,
     mood: "Patience older than the pyramids.",
   },
@@ -115,6 +129,7 @@ export const venues = [
     wins: 5,
     skin: 9,
     entry: 0,
+    stake: 5_000_000,
     rules: 3,
     mood: "Master the last pocket.",
   },
@@ -126,6 +141,7 @@ export const venues = [
     wins: 5,
     skin: 10,
     entry: 0,
+    stake: 25_000_000,
     rules: 3,
     mood: "An arena for the brave.",
   },
@@ -137,6 +153,7 @@ export const venues = [
     wins: 5,
     skin: 11,
     entry: 0,
+    stake: 100_000_000,
     rules: 3,
     mood: "Sails up. Nerves steady.",
   },
@@ -148,6 +165,7 @@ export const venues = [
     wins: 6,
     skin: 12,
     entry: 0,
+    stake: 250_000_000,
     rules: 3,
     mood: "The skyline watches every shot.",
   },
@@ -159,6 +177,7 @@ export const venues = [
     wins: 8,
     skin: 13,
     entry: 0,
+    stake: 1_000_000_000,
     rules: 3,
     mood: "The final table on the tour.",
   },
@@ -171,9 +190,7 @@ export function venueLock(
   if (levelOf(u.xp || 0) < v.level) return `Level ${v.level} required`;
   const prev = venues[venues.indexOf(v) - 1];
   const won = (prev && u.venueWins?.[prev.id]) || 0;
-  return prev && won < v.wins
-    ? `Win ${v.wins} in ${prev.name} · ${won}/${v.wins}`
-    : null;
+  return prev && won < v.wins ? `Win in ${prev.name} to open` : null;
 }
 export const challenges = [
   {

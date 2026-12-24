@@ -6,7 +6,7 @@ export default {
     title: "CueMaster : Billard Pool 3D",
     shortDescription:
       "Jouez au billard 3D en ligne entre amis et débloquez 14 villes.",
-    fullDescription: `Affrontez un ami au 8-ball sur Internet ou sur le même téléphone. Vous pouvez aussi jouer contre l’ordinateur. Toutes les parties et tous les tournois sont gratuits.
+    fullDescription: `Affrontez un ami au 8-ball sur Internet ou sur le même téléphone. Vous pouvez aussi jouer contre l’ordinateur. En ligne et entre amis, l’entrée se paie en pièces du jeu et le vainqueur remporte les deux. Les parties contre l’ordinateur ou sur un même téléphone et les tournois sont gratuits.
 
 DAILY SHOT : LE COUP DU JOUR
 Chaque jour, la même position pour tous les joueurs du monde. Celui qui joue le moins de coups l'emporte.
@@ -49,7 +49,7 @@ Achats intégrés facultatifs. Vidéos récompensées facultatives. Les pièces 
     title: "CueMaster: Billar Pool 3D",
     shortDescription:
       "Juega al billar 3D en línea con amigos y desbloquea 14 ciudades.",
-    fullDescription: `Juega partidas de bola 8 en línea, en el mismo teléfono o contra la máquina. Todas las partidas y los torneos son gratuitos.
+    fullDescription: `Juega partidas de bola 8 en línea, en el mismo teléfono o contra la máquina. En línea y con amigos, la entrada se paga con monedas del juego y el ganador se lleva las dos. Las partidas contra la máquina o en el mismo teléfono y los torneos son gratis.
 
 DAILY SHOT: EL TIRO DEL DÍA
 Cada día, la misma posición para todos los jugadores del mundo. Gana quien use menos tiros.
@@ -92,7 +92,7 @@ Compras opcionales dentro de la app. Videos con recompensa opcionales. Las moned
     title: "CueMaster: Billar Pool 3D",
     shortDescription:
       "Juega al billar 3D en línea con amigos y desbloquea 14 ciudades.",
-    fullDescription: `Juega partidas de bola 8 en línea, en el mismo teléfono o contra la máquina. Todas las partidas y los torneos son gratuitos.
+    fullDescription: `Juega partidas de bola 8 en línea, en el mismo teléfono o contra la máquina. En línea y con amigos, la entrada se paga con monedas del juego y el ganador se lleva las dos. Las partidas contra la máquina o en el mismo teléfono y los torneos son gratis.
 
 DAILY SHOT: EL TIRO DEL DÍA
 Cada día, la misma posición para todos los jugadores del mundo. Gana quien use menos tiros.
@@ -135,7 +135,7 @@ Compras opcionales dentro de la app. Vídeos con recompensa opcionales. Las mone
     title: "CueMaster: Sinuca e Bilhar 3D",
     shortDescription:
       "Jogue sinuca 3D online com amigos e desbloqueie 14 cidades.",
-    fullDescription: `Desafie um amigo na bola 8 pela internet ou no mesmo celular. Você também pode jogar contra o computador. Todas as partidas e torneios têm entrada gratuita.
+    fullDescription: `Desafie um amigo na bola 8 pela internet ou no mesmo celular. Você também pode jogar contra o computador. Online e com amigos, a entrada é paga com moedas do jogo e o vencedor leva as duas. Partidas contra o computador ou no mesmo celular e torneios são gratuitos.
 
 DAILY SHOT: A TACADA DO DIA
 Todo dia, a mesma posição para todos os jogadores do mundo. Vence quem usar menos tacadas.
@@ -178,7 +178,7 @@ Compras opcionais no app. Vídeos com recompensa opcionais. Moedas e rubis são 
     title: "CueMaster: 3D Billard Pool",
     shortDescription:
       "Spiele 3D-Billard online mit Freunden und schalte 14 Städte frei.",
-    fullDescription: `Spiele 8-Ball online, zu zweit an einem Handy oder gegen den Computer. Die Teilnahme an allen Partien und Turnieren ist kostenlos.
+    fullDescription: `Spiele 8-Ball online, zu zweit an einem Handy oder gegen den Computer. Online und mit Freunden kostet die Teilnahme Spielmünzen, und der Sieger bekommt die Münzen beider Spieler. Partien gegen den Computer oder an einem Handy und alle Turniere sind kostenlos.
 
 DAILY SHOT: DER STOSS DES TAGES
 Jeden Tag dieselbe Aufstellung für alle Spieler weltweit. Wer die wenigsten Stöße braucht, gewinnt.
@@ -221,7 +221,7 @@ Optionale In-App-Käufe. Optionale Belohnungsvideos. Münzen und Rubine sind vir
     title: "CueMaster: Biliardo Pool 3D",
     shortDescription:
       "Gioca a biliardo 3D online con gli amici e sblocca 14 città.",
-    fullDescription: `Sfida un amico a palla 8 online o sullo stesso telefono, oppure gioca contro il computer. Tutte le partite e i tornei sono a ingresso gratuito.
+    fullDescription: `Sfida un amico a palla 8 online o sullo stesso telefono, oppure gioca contro il computer. Online e con gli amici l’ingresso si paga in monete di gioco e il vincitore prende entrambe le quote. Le partite contro il computer o sullo stesso telefono e i tornei sono gratuiti.
 
 DAILY SHOT: IL COLPO DEL GIORNO
 Ogni giorno la stessa disposizione per tutti i giocatori del mondo. Vince chi usa meno colpi.
@@ -264,7 +264,7 @@ Acquisti in-app facoltativi. Video con premio facoltativi. Monete e rubini sono 
     title: "CueMaster: 3D Bilardo Pool",
     shortDescription:
       "Arkadaşlarınla çevrim içi 3D bilardo oyna ve 14 şehrin kilidini aç.",
-    fullDescription: `İnternette, aynı telefonda veya bilgisayara karşı 8 top bilardo oyna. Tüm maçlara ve turnuvalara katılım ücretsiz.
+    fullDescription: `İnternette, aynı telefonda veya bilgisayara karşı 8 top bilardo oyna. Çevrim içi maçlara ve arkadaş maçlarına oyun jetonuyla girilir, kazanan iki girişi de alır. Bilgisayara karşı veya aynı telefonda oynanan maçlar ve turnuvalar ücretsiz.
 
 DAILY SHOT: GÜNÜN VURUŞU
 Her gün dünyadaki tüm oyuncular için aynı dizilim. En az vuruşla bitiren kazanır.
@@ -306,7 +306,7 @@ Oyun İngilizcedir.
   id: {
     title: "CueMaster: Biliar Pool 3D",
     shortDescription: "Main biliar 3D online bersama teman dan buka 14 kota.",
-    fullDescription: `Main biliar 8 bola secara online, berdua di satu ponsel, atau melawan komputer. Semua pertandingan dan turnamen gratis diikuti.
+    fullDescription: `Main biliar 8 bola secara online, berdua di satu ponsel, atau melawan komputer. Pertandingan online dan dengan teman memakai koin game untuk masuk, dan pemenang mendapat koin kedua pemain. Main melawan komputer atau di satu ponsel serta semua turnamen gratis.
 
 DAILY SHOT: PUKULAN HARI INI
 Susunan bola yang sama untuk semua pemain di dunia setiap hari. Yang paling sedikit memukul, dia yang menang.
@@ -349,7 +349,7 @@ Pembelian dalam aplikasi bersifat opsional. Video berhadiah opsional. Koin dan r
     title: "CueMaster: بلياردو 3D",
     shortDescription:
       "العب البلياردو ثلاثي الأبعاد مع أصدقائك عبر الإنترنت وافتح 14 مدينة.",
-    fullDescription: `تحدَّ صديقًا في بلياردو الكرة 8 عبر الإنترنت أو على هاتف واحد، أو العب ضد الكمبيوتر. المشاركة في جميع المباريات والبطولات مجانية.
+    fullDescription: `تحدَّ صديقًا في بلياردو الكرة 8 عبر الإنترنت أو على هاتف واحد، أو العب ضد الكمبيوتر. في المباريات عبر الإنترنت ومع الأصدقاء يدخل كل لاعب بعملات اللعبة ويحصل الفائز على عملات اللاعبَين. المباريات ضد الكمبيوتر أو على هاتف واحد وجميع البطولات مجانية.
 
 DAILY SHOT: ضربة اليوم
 ترتيب الكرات نفسه لكل اللاعبين في العالم كل يوم. يفوز صاحب أقل عدد من الضربات.
@@ -392,7 +392,7 @@ DAILY AIM
     title: "CueMaster: Бильярд Пул 3D",
     shortDescription:
       "Играйте в бильярд 3D с друзьями онлайн и откройте 14 городов.",
-    fullDescription: `Играйте в пул «восьмёрка» по сети, вдвоём на одном телефоне или против компьютера. Участие во всех матчах и турнирах бесплатное.
+    fullDescription: `Играйте в пул «восьмёрка» по сети, вдвоём на одном телефоне или против компьютера. Вход в сетевые матчи и матчи с друзьями оплачивается игровыми монетами, и победитель получает монеты обоих игроков. Матчи против компьютера или на одном телефоне и все турниры бесплатны.
 
 DAILY SHOT: УДАР ДНЯ
 Каждый день одна и та же расстановка для всех игроков мира. Побеждает тот, кто сделает меньше ударов.
