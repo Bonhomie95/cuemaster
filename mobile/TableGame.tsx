@@ -15,7 +15,6 @@ import {
   Text,
   View,
   PanResponder,
-  useWindowDimensions,
   Platform,
   Modal,
   ScrollView,
@@ -26,6 +25,7 @@ import {
   TextInput,
   LayoutChangeEvent,
 } from "react-native";
+import { useStage } from "./src/app/stage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Feather from "@expo/vector-icons/Feather";
@@ -1165,10 +1165,7 @@ function Game({
         }
       : null;
   const shownResult = isOnline ? liveResult : result;
-  const win = useWindowDimensions();
-  // Landscape-locked: the reported orientation can lag on device, so derive it from the sizes.
-  const width = Math.max(win.width, win.height),
-    height = Math.min(win.width, win.height);
+  const { width, height } = useStage();
   const [panel, setPanel] = useState<
     "skins" | "drills" | "spin" | "settings" | "quit" | "you" | "rival" | null
   >(null);
@@ -1753,12 +1750,6 @@ function Game({
               </Enter>
             </View>
           )}
-        {win.width < win.height && Platform.OS !== "web" && (
-          <View style={s.rotate}>
-            <Text style={s.title}>A wider perspective.</Text>
-            <Text style={s.description}>Rotate your phone to play.</Text>
-          </View>
-        )}
       </View>
       <Modal
         supportedOrientations={["landscape"]}
@@ -2830,17 +2821,6 @@ const s = StyleSheet.create({
     gap: 20,
   },
   diagnostics: { marginTop: 24, gap: 8 },
-  rotate: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: C.bg,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 15,
-  },
   error: {
     flex: 1,
     alignItems: "center",

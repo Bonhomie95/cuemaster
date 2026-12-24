@@ -1,13 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Animated,
-  Easing,
-  Image,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
+import { useStage } from "./stage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { coinsShort } from "./ladder";
 import { icons } from "./art";
@@ -37,10 +30,7 @@ export default function CoinPurse({
   until?: number;
 }) {
   const insets = useSafeAreaInsets();
-  const win = useWindowDimensions();
-  // Landscape-locked: the reported orientation can lag on device, so derive it from the sizes.
-  const width = Math.max(win.width, win.height),
-    height = Math.min(win.width, win.height);
+  const { width, height } = useStage();
   const top = 12 + insets.top,
     right = 16 + insets.right;
   const paying = change < 0;

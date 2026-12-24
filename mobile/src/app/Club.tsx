@@ -52,16 +52,13 @@ import {
   TextInput,
   Modal,
   ActivityIndicator,
-  useWindowDimensions,
   Platform,
   Linking,
   BackHandler,
   ToastAndroid,
 } from "react-native";
-import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { Stage, useStage } from "./stage";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import Feather from "@expo/vector-icons/Feather";
 import { StatusBar } from "expo-status-bar";
@@ -382,23 +379,17 @@ export default function Club() {
   // The screen stays on for as long as the app is open: home, queue, table and videos alike.
   useAwake("app");
   return (
-    <SafeAreaProvider>
-      <View style={{ flex: 1, backgroundColor: "#080c15" }}>
-        {/* The 3D table lives here for the whole session, under every page, so a match opens
-            on a scene that is already drawn. */}
-        <TableHost />
-        <ClubBody />
-      </View>
-    </SafeAreaProvider>
+    <Stage>
+      {/* The 3D table lives here for the whole session, under every page, so a match opens on a
+          scene that is already drawn. */}
+      <TableHost />
+      <ClubBody />
+    </Stage>
   );
 }
 function ClubBody() {
   const insets = useSafeAreaInsets();
-  const win = useWindowDimensions();
-  // The app is landscape-locked, but on device the window can still report portrait numbers
-  // during and after rotation, which squashed the club into a 16:9 band. Trust the orientation.
-  const width = Math.max(win.width, win.height),
-    height = Math.min(win.width, win.height);
+  const { width, height } = useStage();
   const small = width < 850,
     compact = height < 550;
   const entryRequest = useRef<{ venueId: string; id: string } | null>(null);
@@ -1633,7 +1624,7 @@ function ClubBody() {
           u.shell,
           {
             width: "100%",
-            height: Math.min(height, (width * 9) / 16),
+            height: Math.min(height, (width * 3) / 4),
           },
         ]}
       >
@@ -1725,6 +1716,11 @@ function ClubBody() {
           style={{
             flex: 1,
             minHeight: 0,
+            // On an iPad's squarer screen a row of cards keeps its shape, centred in the room.
+            ...(CARD_PAGES.has(page) && {
+              maxHeight: width * 0.52,
+              marginVertical: "auto",
+            }),
             paddingLeft: insets.left,
             paddingRight: insets.right,
             paddingBottom: Math.max(insets.bottom, 14),
@@ -2420,6 +2416,16 @@ function ClubBody() {
   );
 }
 const version = Constants.expoConfig?.version || "";
+/** Pages that are one row of cards as tall as the page. */
+const CARD_PAGES = new Set<Page>([
+  "home",
+  "matches",
+  "shop",
+  "cues",
+  "practice",
+  "tables",
+  "events",
+]);
 /** What the back pill in the top bar says on each page. */
 const TITLES: Partial<Record<Page, string>> = {
   tables: "Tables",

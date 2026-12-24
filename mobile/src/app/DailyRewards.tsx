@@ -9,8 +9,8 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
 } from "react-native";
+import { useStage } from "./stage";
 import Feather from "@expo/vector-icons/Feather";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -305,11 +305,8 @@ function Bar({
 export function StreakCalendar(props: DailyProps) {
   const { today, busy, error, run, apply } = useBoard(props);
   const [note, setNote] = useState("");
-  const win = useWindowDimensions();
-  const tile = Math.max(
-    120,
-    Math.min(190, Math.min(win.width, win.height) - 252),
-  );
+  const stage = useStage();
+  const tile = Math.max(120, Math.min(190, stage.height - 252));
   if (!today) return <Loading error={error} />;
   const { day, claimedToday, rewards } = today.streak;
   const claim = () =>
@@ -537,10 +534,8 @@ export function LuckyShot(
   props: DailyProps & { onShoot?: (day: string) => void },
 ) {
   const { today, busy, error } = useBoard(props);
-  const win = useWindowDimensions();
-  const width = Math.round(
-    Math.max(220, Math.min(340, Math.max(win.width, win.height) * 0.36)),
-  );
+  const stage = useStage();
+  const width = Math.round(Math.max(220, Math.min(340, stage.width * 0.36)));
   const now = useNow(30000);
   if (!today) return <Loading error={error} />;
   const { free, rings, target } = today.lucky;
@@ -934,8 +929,8 @@ export function PassTrack({
   const [note, setNote] = useState("");
   const scroll = useRef<ScrollView>(null);
   const now = useNow(60000);
-  const win = useWindowDimensions();
-  const roomy = Math.min(win.width, win.height) >= 520;
+  const stage = useStage();
+  const roomy = stage.height >= 520;
   const cell = roomy ? 104 : 82,
     col = roomy ? 92 : 78,
     gap = 6;

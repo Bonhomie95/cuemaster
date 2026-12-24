@@ -4,7 +4,8 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
+import { useStage } from "../app/stage";
 import {
   useSafeAreaInsets,
   type EdgeInsets,
@@ -73,9 +74,9 @@ export function useTableHost() {
   useSyncExternalStore(tableHost.subscribe, tableHost.snapshot);
   return state;
 }
-/** Web previews keep a 16:9 stage; devices use the whole screen. */
+/** Web previews are never taller than an iPad; devices use the whole screen. */
 export const stageHeight = (width: number, height: number) =>
-  Platform.OS === "web" ? Math.min(height, width * 0.5625) : height;
+  Platform.OS === "web" ? Math.min(height, width * 0.75) : height;
 
 /**
  * How far the table keeps from each edge of the screen: the player cards (`bar` is their height)
@@ -110,9 +111,7 @@ class SceneBoundary extends React.Component<
 
 export function TableHost() {
   const host = useTableHost();
-  const win = useWindowDimensions();
-  const width = Math.max(win.width, win.height),
-    height = Math.min(win.width, win.height);
+  const { width, height } = useStage();
   const insets = useSafeAreaInsets();
   // The scene is drawn before any match opens; without this its first picture has the table
   // sitting under the player cards.

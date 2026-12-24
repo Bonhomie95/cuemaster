@@ -103,8 +103,13 @@ on each service, is `docs/release/OWNER-CHECKLIST.md` in the main checkout.
 - **Expo project** `bonhomie95/cuemaster` is created and linked. Testing runs on the iPhone
   simulator and the Android emulator for now; the TestFlight upload (section 3, step 3) waits
   until you want it.
-- **iPhone only** for this release, so no iPad screenshots are needed (iPads run it in iPhone
-  mode). **Guest play only** until you set up Google or Apple sign-in: the sign-in buttons stay
+- **iPhone and iPad** from Apple build 29 (24 Dec 2026). Built with the iOS 27 SDK an iPhone-only app
+  opens on an iPad as an upright half-width window, whatever its plist says; an app that lists iPad
+  opens full screen and landscape. Apple does not let an app drop iPad again once it is live, and it
+  needs 13" iPad pictures (2752×2064: `node tools/ui-walk.mjs --store --size=ipad`, then
+  `python3 tools/store_art.py`). A window made upright by hand plays as a landscape band
+  (`mobile/src/app/stage.tsx`). Android keeps landscape on tablets because the app is marked as a
+  game (`mobile/plugins/withGameCategory.cjs`). **Guest play only** until you set up Google or Apple sign-in: the sign-in buttons stay
   hidden until then, which both stores accept. **Paid packs stay hidden** on a platform until
   purchases are switched on for it (section 5), so the shop never shows prices it cannot sell.
 

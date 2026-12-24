@@ -1,12 +1,6 @@
 import React, { useState, useSyncExternalStore } from "react";
-import {
-  View,
-  Text,
-  Image,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-} from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet } from "react-native";
+import { useStage } from "./stage";
 import { Player, Venue, coinsShort, lockOf } from "./api";
 import { venueArt } from "./art";
 import { Press, Enter, Tap } from "./motion";
@@ -41,11 +35,8 @@ export default function MatchVenues({
 }) {
   useSyncExternalStore(online.subscribe, online.snapshot);
   const [mode, setMode] = useState<VenueMode>(initialMode);
-  // Landscape-locked, but the window can still report portrait numbers on device, which left
-  // the venue cards taller than the screen. Derive the short edge rather than trusting height.
-  const win = useWindowDimensions();
-  const shortEdge = Math.min(win.width, win.height);
-  const compact = shortEdge < 520;
+  const { height } = useStage();
+  const compact = height < 520;
   return (
     <View style={s.root}>
       <View style={s.head}>

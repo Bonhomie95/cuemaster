@@ -595,7 +595,10 @@ export function EmoteBar({
             duration={200}
             style={[
               s.emoteMenu,
-              { right: Math.max(8, window.width - anchor.x - anchor.w) },
+              {
+                left: Math.max(8, anchor.x + anchor.w - MENU_WIDTH),
+                width: MENU_WIDTH,
+              },
               drop === "down"
                 ? { top: anchor.y + anchor.h + 6 }
                 : { bottom: Math.max(8, window.height - anchor.y + 6) },
@@ -781,6 +784,8 @@ export function NetBanner({ text, down }: { text: string; down: boolean }) {
   );
 }
 
+/** Inner width 226 after padding and border: four emoji (4 × 53 + 3 gaps) or two lines a row. */
+const MENU_WIDTH = 244;
 const s = StyleSheet.create({
   vsRoot: { alignItems: "center", justifyContent: "center", zIndex: 40 },
   vsEyebrow: {
@@ -929,8 +934,6 @@ const s = StyleSheet.create({
   secondaryText: { color: "#e6f0f7", fontSize: 13, fontWeight: "800" },
   emoteMenu: {
     position: "absolute",
-    // Inner width 226 after padding and border: four emoji (4 × 53 + 3 gaps) or two lines a row.
-    width: 244,
     gap: 8,
     padding: 8,
     borderRadius: 14,
