@@ -348,7 +348,7 @@ Optional in-app purchases and reward videos. Coins and rubies are in-game items 
    winner receives both entries. If a match cannot finish, each player gets the entry back. Matches
    against the computer or on one phone, and all tournaments, are free. Event placement awards are
    fixed in-game items. Coins and rubies cannot be cashed out, transferred or used outside the game.
-7. Account deletion: Profile → Delete account, or
+7. Account deletion: More → Settings → Delete account, or
    https://cuemaster-api.onrender.com/legal/delete-account
 ```
 
@@ -358,7 +358,7 @@ Optional in-app purchases and reward videos. Coins and rubies are in-game items 
 player writes about another; purchase records (the store's transaction id; no card details ever
 reach us). All of it is collected, linked to the player, used for app functionality, never sold
 and never used for tracking. Encrypted in transit: yes. Players can delete it: in the app
-(Profile → Delete account) and at the delete-account link.
+(More → Settings → Delete account) and at the delete-account link.
 
 **The Google Mobile Ads SDK** (rewarded video) collects its own data and shares it with Google
 for advertising, analytics and fraud prevention, even with non-personalised ads. Declare what
