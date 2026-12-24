@@ -288,7 +288,7 @@ export default function HomeLobby(p: LobbyProps) {
       <View
         style={[
           s.column,
-          { gap: Math.max(2, Math.min(14, (size.height - 246) / 3)) },
+          { gap: Math.max(2, Math.min(14, (size.height - 262) / 3)) },
         ]}
       >
         <Side image={icons.gift} label="Shop" a11y="Shop" onPress={p.onShop} />
