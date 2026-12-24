@@ -337,8 +337,9 @@ Optional in-app purchases and reward videos. Coins and rubies are in-game items 
    this ("Online opponents"). The separate Vs Computer mode is labelled HOUSE in the game.
 3. Optional purchases include coins, rubies, the starter pack, a seasonal pass and the displayed piggy bank balance. Cues unlock permanently.
 4. Reward crates are earned by winning and by daily play; they are never sold, and no purchase
-   includes one. A crate's contents are fixed when it is earned. Rubies or an optional rewarded
-   video only shorten its timer. The paid pass track gives fixed coins and rubies. The odds:
+   includes one. A crate's contents are fixed when it is earned. Rubies, an optional
+   rewarded video and the paid pass only shorten its timer. The paid pass track gives fixed coins
+   and rubies. The odds:
    https://cuemaster-api.onrender.com/legal/odds
 5. Daily Aim allows one free shot a day. The server replays the shot to check where the cue ball stopped relative to the daily target.
 6. Online matches and matches with a friend take the coin entry shown on the city card, and the
